@@ -583,11 +583,13 @@ resource "aws_iam_role_policy" "lambda_execution" {
       {
         # 限 users/*、桶根 publinks/*、public_index/* 与 exports/*，不含 deploy/* 等其它前缀
         # DeleteObjectVersion 供「彻底删除」物理删干净（桶开了版本控制）
+        # PutObjectTagging：写侧打 cj:retention=30d/1d 标签，生命周期只认标签（禁前缀规则）
         Sid    = "S3UserData"
         Effect = "Allow"
         Action = [
           "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion",
           "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts",
+          "s3:PutObjectTagging",
         ]
         Resource = [
           "${var.data_bucket_arn}/users/*",
