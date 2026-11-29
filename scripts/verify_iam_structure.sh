@@ -132,6 +132,14 @@ else
   err "lambda-role 缺少 exports/*（导出包放桶根，不在用户目录）"
 fi
 
+# 10b) 打标写入：写侧给对象打 cj:retention 标签（生命周期只认标签），缺 PutObjectTagging
+#      会让每次 write_parquet/put_bytes 打标都 AccessDenied（搜索索引入不了库）
+if echo "$LAMBDA_BLOCK" | grep -q '"s3:PutObjectTagging"'; then
+  ok "lambda-role 含 s3:PutObjectTagging（cj:retention 打标写入）"
+else
+  err "lambda-role 缺 s3:PutObjectTagging（打标写入会 AccessDenied）"
+fi
+
 # 11) 异步任务自调用：只放 :live 别名
 if echo "$LAMBDA_BLOCK" | grep -q 'LambdaSelfInvoke'; then
   SELF=$(awk '/LambdaSelfInvoke/,/^      },/' "$TF")
