@@ -14,6 +14,11 @@ variable "bucket" {
   type        = string
 }
 
+variable "artifacts_bucket" {
+  description = "制品桶名 → /cloudjian/artifacts-bucket"
+  type        = string
+}
+
 variable "cdn_domain" {
   description = "CloudFront 域名 → /cloudjian/cdn-domain"
   type        = string

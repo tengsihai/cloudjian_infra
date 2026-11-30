@@ -172,6 +172,26 @@ resource "aws_iam_role_policy" "gha_backend" {
         }
       },
       {
+        # SAM 产物改存制品桶；数据桶 deploy/ 仅过渡期保留，清理后移除上一段
+        Sid    = "DeployArtifactsBucket"
+        Effect = "Allow"
+        Action = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+        Resource = [
+          "${var.artifacts_bucket_arn}/*",
+        ]
+      },
+      {
+        Sid      = "ListArtifactsBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = var.artifacts_bucket_arn
+        Condition = {
+          StringLike = {
+            "s3:prefix" = ["deploy/", "deploy/*"]
+          }
+        }
+      },
+      {
         # Lambda 全套发布动作（maintenance 也由本仓创建）
         Sid    = "LambdaPublish"
         Effect = "Allow"

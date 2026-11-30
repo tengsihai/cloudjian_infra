@@ -1,12 +1,13 @@
 # SSM 参数总线
 # 前缀 /cloudjian/<key>，单环境无 env 段；Standard 类型（免费、非机密）。
-# 单一写方：本模块写 12 条 infra 参数 + release/archive 占位；
+# 单一写方：本模块写 13 条 infra 参数 + release/archive 占位；
 # release/backend、release/frontend 由各仓 CI 写，infra 不得创建。
 
 locals {
   # 参数全表（infra 写入方）
   bus = {
     bucket               = var.bucket
+    artifacts-bucket     = var.artifacts_bucket
     cdn-domain           = var.cdn_domain
     cdn-arn              = var.cdn_arn
     api-url              = var.api_url
