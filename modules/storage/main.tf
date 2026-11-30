@@ -105,6 +105,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
       noncurrent_days           = 7
       newer_noncurrent_versions = 3
     }
+  }
+
+  # abort 放无过滤的兜底 rule：S3 不允许它出现在标签过滤的 rule 里，
+  # checkov CKV_AWS_300 也只认无过滤 rule 里的 abort 配置。
+  rule {
+    id     = "artifacts-fallback"
+    status = "Enabled"
+    filter {}
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
