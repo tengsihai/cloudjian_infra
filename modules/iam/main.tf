@@ -443,6 +443,10 @@ resource "aws_iam_role_policy" "gha_terraform" {
           "${var.data_bucket_arn}/*",
           "arn:${local.partition}:s3:::${var.project}-tfstate-tokyo",
           "arn:${local.partition}:s3:::${var.project}-tfstate-tokyo/*",
+          # 制品桶按名列举（不用模块输出 ARN）：桶由本角色创建，引用输出会形成
+          # 「策略等桶、桶等策略」的循环；命名由 storage 模块固定。
+          "arn:${local.partition}:s3:::${var.project}-artifacts-tokyo",
+          "arn:${local.partition}:s3:::${var.project}-artifacts-tokyo/*",
           # 残留日志桶：仅用于 CI destroy（storage 已不管理该桶）
           "arn:${local.partition}:s3:::${var.project}-s3-logs-tokyo",
           "arn:${local.partition}:s3:::${var.project}-s3-logs-tokyo/*",
