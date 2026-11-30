@@ -88,14 +88,13 @@ resource "aws_s3_bucket_ownership_controls" "artifacts" {
 resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
   bucket = aws_s3_bucket.artifacts.id
 
-  # 制品只在发布时使用；保留 30 天即可，非当前版本 7 天 / 留 3 份
+  # 桶内只有 CI 制品，既无业务对象也不带 cj:retention 标签；
+  # 结构闸禁用 prefix 过滤，所以用 filter {} 对整个桶生效。
+  # 30 天过期、非当前版本 7 天 / 留 3 份、7 天清理未完成分段。
   rule {
     id     = "expire-artifacts"
     status = "Enabled"
-
-    filter {
-      prefix = "deploy/"
-    }
+    filter {}
 
     expiration {
       days = 30
@@ -105,14 +104,6 @@ resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
       noncurrent_days           = 7
       newer_noncurrent_versions = 3
     }
-  }
-
-  # abort 放无过滤的兜底 rule：S3 不允许它出现在标签过滤的 rule 里，
-  # checkov CKV_AWS_300 也只认无过滤 rule 里的 abort 配置。
-  rule {
-    id     = "artifacts-fallback"
-    status = "Enabled"
-    filter {}
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
