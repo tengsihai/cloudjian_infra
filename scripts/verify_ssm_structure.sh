@@ -15,9 +15,9 @@ ok()  { echo "  ok: $*"; }
 
 [[ -f "$SSM" ]] || { err "缺少 $SSM"; exit 1; }
 
-# —— 参数全表（infra 写入 12 条 + release/archive）——
+# —— 参数全表（infra 写入 13 条 + release/archive）——
 REQUIRED_KEYS=(
-  bucket cdn-domain cdn-arn api-url user-pool-id client-id
+  bucket artifacts-bucket cdn-domain cdn-arn api-url user-pool-id client-id
   region lambda-exec-role-arn lambda-alias api-id jwt-authorizer-id
   maintenance-role-arn
 )

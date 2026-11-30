@@ -13,6 +13,11 @@ variable "data_bucket_arn" {
   type        = string
 }
 
+variable "artifacts_bucket_arn" {
+  description = "制品桶 ARN（backend CI/CD SAM 产物）"
+  type        = string
+}
+
 variable "cdn_distribution_arn" {
   description = "CloudFront 分发 ARN（invalidation 限定）"
   type        = string

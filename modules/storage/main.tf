@@ -46,6 +46,72 @@ resource "aws_s3_bucket_ownership_controls" "data" {
   }
 }
 
+# ————————————————————————————— 制品桶（backend CI/CD） —————————————————————————————
+# SAM build/deploy 产物；只给 gha-backend 角色读写，不进 CDN、不承载业务数据。
+
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "${local.name}-artifacts-tokyo"
+}
+
+resource "aws_s3_bucket_public_access_block" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  # 制品只在发布时使用；保留 30 天即可，非当前版本 7 天 / 留 3 份
+  rule {
+    id     = "expire-artifacts"
+    status = "Enabled"
+
+    filter {
+      prefix = "deploy/"
+    }
+
+    expiration {
+      days = 30
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days           = 7
+      newer_noncurrent_versions = 3
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+}
+
 # ————————————————————————————— 生命周期（标签，不用前缀） —————————————————————————————
 # prefix 是字面匹配：users/*/trash/ 命中 0 个且不报错，所以生命周期只用标签。
 # 三条规则 = 两个标签档 + 一个桶级兜底。

@@ -7,6 +7,7 @@ module "ssm" {
   project              = var.project
   region               = var.region
   bucket               = module.storage.data_bucket_id
+  artifacts_bucket     = module.storage.artifacts_bucket_id
   cdn_domain           = module.cdn.domain_name
   cdn_arn              = module.cdn.distribution_arn
   api_url              = module.apigw.api_endpoint
