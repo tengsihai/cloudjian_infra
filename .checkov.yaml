@@ -65,3 +65,9 @@ skip-check:
   # 成本口径，省掉管理面
   - CKV_AWS_26
   - CKV_AWS_297
+
+  # —— DynamoDB ——
+  # 用 AWS 托管密钥加密（SSE），不上 CMK：与 S3 SSE-S3 同成本口径，省掉 KMS 管理面
+  - CKV_AWS_119
+  # PAY_PER_REQUEST 按需计费，不配 Provisioned Auto Scaling
+  - CKV2_AWS_16

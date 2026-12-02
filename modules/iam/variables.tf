@@ -32,3 +32,9 @@ variable "api_id" {
   description = "HTTP API ID（backend 角色注册路由的授权范围）"
   type        = string
 }
+
+variable "dynamodb_table_arns" {
+  description = "DynamoDB 表 ARN 列表（dynamodb 模块输出）；空列表时不挂 DynamoDB 策略"
+  type        = list(string)
+  default     = []
+}

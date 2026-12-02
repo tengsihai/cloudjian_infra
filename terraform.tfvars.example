@@ -6,3 +6,5 @@ budget_monthly_usd = 5
 budget_alert_emails = [
   # "ops@example.com"
 ]
+# 后端存储读写开关：s3（现状）/ dual（双写）/ ddb（读 DynamoDB）
+storage_mode = "s3"
