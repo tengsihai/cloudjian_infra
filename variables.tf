@@ -35,13 +35,13 @@ variable "budget_alert_emails" {
 variable "storage_mode" {
   description = <<-EOT
     后端存储读写开关，写入 SSM /cloudjian/storage-mode：
-    - s3   ：现状，读 S3；DynamoDB 仅影子写（迁移期）
+    - s3   ：读 S3；DynamoDB 仅影子写（迁移期）
     - dual ：写 S3 + DynamoDB，读 S3
     - ddb  ：读 DynamoDB，写 DynamoDB（笔记正文仍先写 S3）
     切换只改参数并重发布，不改代码。
   EOT
   type        = string
-  default     = "s3"
+  default     = "dual"
 
   validation {
     condition     = contains(["s3", "dual", "ddb"], var.storage_mode)
