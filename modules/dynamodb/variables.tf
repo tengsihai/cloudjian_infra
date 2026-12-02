@@ -17,9 +17,12 @@ variable "deletion_protection" {
 }
 
 variable "pitr_enabled" {
-  description = "是否开启 point-in-time recovery（35 天）"
+  description = <<-EOT
+    是否开启 point-in-time recovery（35 天）。
+    默认关闭：PITR 按表大小计费且不在免费额度内；切换/迁移前用按需备份兜底。
+  EOT
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "read_capacity" {
