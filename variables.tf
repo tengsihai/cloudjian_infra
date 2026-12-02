@@ -41,7 +41,7 @@ variable "storage_mode" {
     切换只改参数并重发布，不改代码。
   EOT
   type        = string
-  default     = "dual"
+  default     = "ddb"
 
   validation {
     condition     = contains(["s3", "dual", "ddb"], var.storage_mode)
