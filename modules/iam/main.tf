@@ -453,6 +453,22 @@ resource "aws_iam_role_policy" "gha_terraform" {
         ]
       },
       {
+        # DynamoDB 表/索引全生命周期；ListTables/DescribeLimits 是账号级动作，另列
+        Sid    = "ManageDynamoDB"
+        Effect = "Allow"
+        Action = ["dynamodb:*"]
+        Resource = [
+          "arn:${local.partition}:dynamodb:${var.region}:${local.account_id}:table/${var.project}-*",
+          "arn:${local.partition}:dynamodb:${var.region}:${local.account_id}:table/${var.project}-*/index/*",
+        ]
+      },
+      {
+        Sid      = "ListDynamoDB"
+        Effect   = "Allow"
+        Action   = ["dynamodb:ListTables", "dynamodb:DescribeLimits"]
+        Resource = "*"
+      },
+      {
         Sid      = "ManageCDN"
         Effect   = "Allow"
         Action   = ["cloudfront:*"]
@@ -691,6 +707,33 @@ resource "aws_iam_role_policy" "lambda_execution" {
   })
 }
 
+# DynamoDB 数据面：Lambda 读写元数据表（notes/dirs/shares/jobs/users）
+# 单独成策略，避免把数据面动作混进 S3/Cognito 段。
+resource "aws_iam_role_policy" "lambda_dynamodb" {
+  count = length(var.dynamodb_table_arns) > 0 ? 1 : 0
+
+  name = "${var.project}-lambda-dynamodb"
+  role = aws_iam_role.lambda_execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "MetadataTables"
+      Effect = "Allow"
+      Action = [
+        "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
+        "dynamodb:Query", "dynamodb:Scan",
+        "dynamodb:BatchGetItem", "dynamodb:BatchWriteItem",
+        "dynamodb:TransactWriteItems", "dynamodb:ConditionCheckItem",
+      ]
+      Resource = concat(
+        var.dynamodb_table_arns,
+        [for arn in var.dynamodb_table_arns : "${arn}/index/*"],
+      )
+    }]
+  })
+}
+
 # ————————————————————————————— Scheduler 角色 —————————————————————————————
 
 resource "aws_iam_role" "scheduler" {
@@ -837,5 +880,32 @@ resource "aws_iam_role_policy" "maintenance" {
         ]
       },
     ]
+  })
+}
+
+# 维护函数：重建/对账/迁移需要读写 DynamoDB 元数据。
+# 单独成策略，不改上面「只写收件箱/搜索段」的 S3 写范围。
+resource "aws_iam_role_policy" "maintenance_dynamodb" {
+  count = length(var.dynamodb_table_arns) > 0 ? 1 : 0
+
+  name = "${var.project}-maintenance-dynamodb"
+  role = aws_iam_role.maintenance.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "MetadataTables"
+      Effect = "Allow"
+      Action = [
+        "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
+        "dynamodb:Query", "dynamodb:Scan",
+        "dynamodb:BatchGetItem", "dynamodb:BatchWriteItem",
+        "dynamodb:TransactWriteItems", "dynamodb:ConditionCheckItem",
+      ]
+      Resource = concat(
+        var.dynamodb_table_arns,
+        [for arn in var.dynamodb_table_arns : "${arn}/index/*"],
+      )
+    }]
   })
 }
