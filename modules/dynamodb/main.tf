@@ -1,6 +1,6 @@
 # DynamoDB 元数据表
 # - 按域拆表：notes / dirs / shares / jobs / users
-# - Provisioned：每表/每个 GSI 2 WCU + 2 RCU，共 12 个容量单元 = 24，落在免费额度 25 内
+# - Provisioned：默认每表/每个 GSI 2 WCU + 2 RCU；notes 主表 WCU=3、notes.ByOwner RCU=3
 #   （容量调高会超出免费额度并产生按小时计费；调低更容易限流）
 # - PITR；SSE；TTL（shares 撤销、jobs/锁）
 # - 表结构见 docs/backend/共同设计/05-DynamoDB设计.md
@@ -20,7 +20,7 @@ resource "aws_dynamodb_table" "notes" {
   name           = "${local.name}-notes"
   billing_mode   = "PROVISIONED"
   read_capacity  = var.read_capacity
-  write_capacity = var.write_capacity
+  write_capacity = var.notes_write_capacity
   hash_key       = "pk"
   range_key      = "sk"
 
@@ -68,7 +68,7 @@ resource "aws_dynamodb_table" "notes" {
     name            = "ByOwner"
     hash_key        = "gsi_owner_pk"
     range_key       = "gsi_owner_sk"
-    read_capacity   = var.read_capacity
+    read_capacity   = var.notes_by_owner_read_capacity
     write_capacity  = var.write_capacity
     projection_type = "ALL"
   }
