@@ -17,6 +17,7 @@ cloudjian_infra/
 │   ├── cognito/       # 用户池与 App Client
 │   ├── apigw/         # HTTP API（API/Stage/JWT/CORS，路由归 backend）
 │   ├── iam/           # 角色与策略
+│   ├── dynamodb/      # 元数据表（notes/dirs/shares/jobs/users）
 │   ├── ssm/           # 参数总线
 │   ├── scheduler/     # EventBridge Scheduler
 │   └── observability/ # 告警、Budgets、成本标签
@@ -67,6 +68,8 @@ terraform plan
 | `user-pool-id` / `client-id` | frontend、backend |
 | `bucket` | backend、frontend |
 | `lambda-exec-role-arn` / `api-id` | backend |
+| `dynamodb-notes-table` / `dynamodb-dirs-table` / `dynamodb-shares-table` / `dynamodb-jobs-table` / `dynamodb-users-table` | backend（注入 Lambda 环境变量） |
+| `storage-mode` | backend（`s3` / `dual` / `ddb` 切换，改完重发布） |
 | 其它 | 先查 [05-SSM参数总线](https://github.com/tengsihai/cloudjian_docs/blob/main/infra/05-SSM参数总线.md) §1 的「读取方」列 |
 
 前后端 CI **第一步**校验所需参数存在，缺失即失败并提示「请先执行 infra 流水线」。

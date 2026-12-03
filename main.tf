@@ -19,6 +19,7 @@ check "workspace_is_tokyo" {
 # module "cognito" { ... }      # 用户池与 App Client
 # module "apigw" { ... }        # HTTP API
 # module "iam" { ... }          # 角色与策略
+# module "dynamodb" 在 dynamodb.tf 装配
 # module "ssm" 在 ssm.tf 装配
 # module "scheduler" 在 scheduler.tf 装配
 # module "observability" 在 observability.tf 装配

@@ -69,3 +69,39 @@ variable "maintenance_role_arn" {
   description = "→ /cloudjian/maintenance-role-arn（maintenance 函数专用执行角色）"
   type        = string
 }
+
+variable "dynamodb_notes_table" {
+  description = "→ /cloudjian/dynamodb-notes-table"
+  type        = string
+}
+
+variable "dynamodb_dirs_table" {
+  description = "→ /cloudjian/dynamodb-dirs-table"
+  type        = string
+}
+
+variable "dynamodb_shares_table" {
+  description = "→ /cloudjian/dynamodb-shares-table"
+  type        = string
+}
+
+variable "dynamodb_jobs_table" {
+  description = "→ /cloudjian/dynamodb-jobs-table"
+  type        = string
+}
+
+variable "dynamodb_users_table" {
+  description = "→ /cloudjian/dynamodb-users-table"
+  type        = string
+}
+
+variable "storage_mode" {
+  description = "→ /cloudjian/storage-mode（s3 / dual / ddb）"
+  type        = string
+  default     = "s3"
+
+  validation {
+    condition     = contains(["s3", "dual", "ddb"], var.storage_mode)
+    error_message = "storage_mode 只能是 s3 / dual / ddb。"
+  }
+}

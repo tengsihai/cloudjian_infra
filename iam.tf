@@ -10,4 +10,5 @@ module "iam" {
   cdn_distribution_arn  = module.cdn.distribution_arn
   cognito_user_pool_arn = module.cognito.user_pool_arn
   api_id                = module.apigw.api_id
+  dynamodb_table_arns   = module.dynamodb.table_arns
 }

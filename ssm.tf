@@ -18,4 +18,11 @@ module "ssm" {
   api_id               = module.apigw.api_id
   jwt_authorizer_id    = module.apigw.authorizer_id
   maintenance_role_arn = module.iam.maintenance_role_arn
+
+  dynamodb_notes_table  = module.dynamodb.notes_table_name
+  dynamodb_dirs_table   = module.dynamodb.dirs_table_name
+  dynamodb_shares_table = module.dynamodb.shares_table_name
+  dynamodb_jobs_table   = module.dynamodb.jobs_table_name
+  dynamodb_users_table  = module.dynamodb.users_table_name
+  storage_mode          = var.storage_mode
 }
