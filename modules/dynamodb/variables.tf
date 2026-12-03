@@ -28,7 +28,7 @@ variable "pitr_enabled" {
 variable "read_capacity" {
   description = <<-EOT
     Provisioned 模式下每张表 / 每个 GSI 的 RCU。
-    当前 5 张表 + 7 个 GSI = 12 个容量单元；默认 2，总 24 RCU，落在免费额度 25 内。
+    当前 5 张表 + 7 个 GSI = 12 个容量单元；默认 2；notes.ByOwner 单独调到 3。
     调高会超出免费额度并产生按小时计费；调低会更容易限流。
   EOT
   type        = number
@@ -41,12 +41,34 @@ variable "read_capacity" {
 }
 
 variable "write_capacity" {
-  description = "Provisioned 模式下每张表 / 每个 GSI 的 WCU；默认 2，总 24 WCU。"
+  description = "Provisioned 模式下每张表 / 每个 GSI 的 WCU；默认 2，notes 主表单独调到 3。"
   type        = number
   default     = 2
 
   validation {
     condition     = var.write_capacity >= 1
     error_message = "write_capacity 必须 ≥ 1。"
+  }
+}
+
+variable "notes_write_capacity" {
+  description = "笔记主表 WCU；列表索引写多，单独调到 3。"
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.notes_write_capacity >= 1
+    error_message = "notes_write_capacity 必须 ≥ 1。"
+  }
+}
+
+variable "notes_by_owner_read_capacity" {
+  description = "笔记表 ByOwner 索引 RCU；本人列表读取最频繁，单独调到 3。"
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.notes_by_owner_read_capacity >= 1
+    error_message = "notes_by_owner_read_capacity 必须 ≥ 1。"
   }
 }
