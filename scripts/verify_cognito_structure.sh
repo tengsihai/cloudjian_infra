@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 结构校验：密码策略、Token 有效期、SRP-only、WriteAttributes 空。
+# 结构校验：密码策略、Token 有效期、SRP + RefreshToken 流、WriteAttributes 空。
 # Cognito 无 MaximumLength——本脚本同时校验 TF 里没有 max_length 这种不存在的字段。
 set -euo pipefail
 
@@ -32,14 +32,22 @@ grep -qE 'access_token_validity\s*=\s*20' "$TF" \
   && ok "AccessToken=20h" || err "AccessToken 有效期不是 20"
 grep -qE 'id_token_validity\s*=\s*20' "$TF" \
   && ok "IdToken=20h" || err "IdToken 有效期不是 20"
+grep -qE 'refresh_token_validity\s*=\s*14' "$TF" \
+  && ok "RefreshToken=14 天" || err "RefreshToken 有效期不是 14 天"
+grep -qE 'refresh_token\s*=\s*"days"' "$TF" \
+  && ok "RefreshToken 单位为天" || err "RefreshToken 单位应为 days"
+grep -q 'refresh_token_rotation' "$TF" \
+  && ok "RefreshToken 轮换已开" || err "缺少 refresh_token_rotation"
 
 grep -q 'ALLOW_USER_SRP_AUTH' "$TF" \
   && ok "SRP 流已开" || err "缺少 ALLOW_USER_SRP_AUTH"
+grep -q 'ALLOW_REFRESH_TOKEN_AUTH' "$TF" \
+  && ok "RefreshToken 流已开" || err "缺少 ALLOW_REFRESH_TOKEN_AUTH"
 FLOWS=$(awk '/explicit_auth_flows/,/\]/' "$TF" | grep -oE 'ALLOW_[A-Z_]+' | sort -u | tr '\n' ' ')
-if [[ "$FLOWS" == "ALLOW_USER_SRP_AUTH " ]]; then
-  ok "explicit_auth_flows 白名单恰为 ALLOW_USER_SRP_AUTH"
+if [[ "$FLOWS" == "ALLOW_REFRESH_TOKEN_AUTH ALLOW_USER_SRP_AUTH " ]]; then
+  ok "explicit_auth_flows 白名单为 SRP + RefreshToken"
 else
-  err "explicit_auth_flows = [${FLOWS% }]（只允许 ALLOW_USER_SRP_AUTH）"
+  err "explicit_auth_flows = [${FLOWS% }]（应为 ALLOW_USER_SRP_AUTH + ALLOW_REFRESH_TOKEN_AUTH）"
 fi
 
 grep -qE 'write_attributes\s*=\s*\[\]' "$TF" \
