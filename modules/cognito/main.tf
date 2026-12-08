@@ -52,21 +52,26 @@ resource "aws_cognito_user_pool_client" "app" {
   enable_token_revocation              = true
   allowed_oauth_flows_user_pool_client = false
 
-  # 只开 SRP：不给 RefreshToken 流，到期清 Token 跳登录
+  # SRP 登录 + RefreshToken 续期：活跃使用会滚动续期，非活跃约 14 天后失效
   explicit_auth_flows = [
     "ALLOW_USER_SRP_AUTH",
+    "ALLOW_REFRESH_TOKEN_AUTH",
   ]
 
-  # Token 有效期（小时）：Access/Id 各 20h；流程上无 RefreshToken
-  access_token_validity = 20
-  id_token_validity     = 20
-  # Cognito 要求 refresh >= access/id，故同为 20h；flows 未开 refresh，不会签发 refresh token
-  refresh_token_validity = 20
+  # Access/Id 仍为 20h；RefreshToken 14 天，并开启轮换实现滑动续期
+  access_token_validity  = 20
+  id_token_validity      = 20
+  refresh_token_validity = 14
 
   token_validity_units {
     access_token  = "hours"
     id_token      = "hours"
-    refresh_token = "hours"
+    refresh_token = "days"
+  }
+
+  refresh_token_rotation {
+    feature                    = "ENABLED"
+    retry_grace_period_seconds = 60
   }
 
   # WriteAttributes 为空集：不允许客户端改写属性
