@@ -1,5 +1,5 @@
 # Cognito 用户池与 App Client
-# - App Client：Access/Id 各 20h、无 RefreshToken、WriteAttributes 空、Revocation
+# - App Client：Access/Id 各 20h、RefreshToken 14 天滑动续期、WriteAttributes 空、Revocation
 # - 密码策略：Cognito 只能管下限与字符类别；20 位上限由前端 + Lambda 校验（业务侧约束）
 # - Groups：admin / user（role 真源在注册表，Group 只影响前端菜单）
 
@@ -52,10 +52,11 @@ resource "aws_cognito_user_pool_client" "app" {
   enable_token_revocation              = true
   allowed_oauth_flows_user_pool_client = false
 
-  # SRP 登录 + RefreshToken 续期：活跃使用会滚动续期，非活跃约 14 天后失效
+  # SRP 登录 + RefreshToken 续期：活跃使用会滚动续期，非活跃约 14 天后失效。
+  # 开启轮换后 RefreshToken 流由 Cognito 隐式允许，不能再显式声明
+  # ALLOW_REFRESH_TOKEN_AUTH（否则 UpdateUserPoolClient 报 InvalidParameterException）。
   explicit_auth_flows = [
     "ALLOW_USER_SRP_AUTH",
-    "ALLOW_REFRESH_TOKEN_AUTH",
   ]
 
   # Access/Id 仍为 20h；RefreshToken 14 天，并开启轮换实现滑动续期

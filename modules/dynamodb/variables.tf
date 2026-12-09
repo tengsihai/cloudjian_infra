@@ -28,7 +28,7 @@ variable "pitr_enabled" {
 variable "read_capacity" {
   description = <<-EOT
     Provisioned 模式下每张表 / 每个 GSI 的 RCU。
-    当前 5 张表 + 7 个 GSI = 12 个容量单元；默认 2；notes.ByOwner 单独调到 3。
+    当前 5 张表 + 6 个 GSI = 11 个容量单元；默认 2；notes.ByOwner 单独调到 3。
     调高会超出免费额度并产生按小时计费；调低会更容易限流。
   EOT
   type        = number

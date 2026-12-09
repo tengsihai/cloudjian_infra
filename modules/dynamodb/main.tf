@@ -14,7 +14,7 @@ locals {
 }
 
 # ————————————————————————————— 笔记列表索引 —————————————————————————————
-# PK=NOTE#{note_id} / SK=META；GSI 覆盖本人、笔记本、公开三种列表。
+# PK=NOTE#{note_id} / SK=META；GSI 覆盖本人与笔记本两种列表。
 
 resource "aws_dynamodb_table" "notes" {
   name           = "${local.name}-notes"
@@ -54,16 +54,6 @@ resource "aws_dynamodb_table" "notes" {
     type = "S"
   }
 
-  attribute {
-    name = "gsi_public_pk"
-    type = "S"
-  }
-
-  attribute {
-    name = "gsi_public_sk"
-    type = "S"
-  }
-
   global_secondary_index {
     name            = "ByOwner"
     hash_key        = "gsi_owner_pk"
@@ -77,15 +67,6 @@ resource "aws_dynamodb_table" "notes" {
     name            = "ByCategory"
     hash_key        = "gsi_category_pk"
     range_key       = "gsi_category_sk"
-    read_capacity   = var.read_capacity
-    write_capacity  = var.write_capacity
-    projection_type = "ALL"
-  }
-
-  global_secondary_index {
-    name            = "ByPublic"
-    hash_key        = "gsi_public_pk"
-    range_key       = "gsi_public_sk"
     read_capacity   = var.read_capacity
     write_capacity  = var.write_capacity
     projection_type = "ALL"
