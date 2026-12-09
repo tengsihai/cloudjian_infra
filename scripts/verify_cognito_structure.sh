@@ -41,13 +41,18 @@ grep -q 'refresh_token_rotation' "$TF" \
 
 grep -q 'ALLOW_USER_SRP_AUTH' "$TF" \
   && ok "SRP 流已开" || err "缺少 ALLOW_USER_SRP_AUTH"
-grep -q 'ALLOW_REFRESH_TOKEN_AUTH' "$TF" \
-  && ok "RefreshToken 流已开" || err "缺少 ALLOW_REFRESH_TOKEN_AUTH"
+# 开启 refresh_token_rotation 后，RefreshToken 流由 Cognito 隐式允许；
+# 在 explicit_auth_flows 里显式声明会被 UpdateUserPoolClient 拒绝。
 FLOWS=$(awk '/explicit_auth_flows/,/\]/' "$TF" | grep -oE 'ALLOW_[A-Z_]+' | sort -u | tr '\n' ' ')
-if [[ "$FLOWS" == "ALLOW_REFRESH_TOKEN_AUTH ALLOW_USER_SRP_AUTH " ]]; then
-  ok "explicit_auth_flows 白名单为 SRP + RefreshToken"
+if [[ "$FLOWS" == *"ALLOW_REFRESH_TOKEN_AUTH"* ]]; then
+  err "开启轮换后 explicit_auth_flows 不得包含 ALLOW_REFRESH_TOKEN_AUTH"
 else
-  err "explicit_auth_flows = [${FLOWS% }]（应为 ALLOW_USER_SRP_AUTH + ALLOW_REFRESH_TOKEN_AUTH）"
+  ok "RefreshToken 流由轮换隐式允许"
+fi
+if [[ "$FLOWS" == "ALLOW_USER_SRP_AUTH " ]]; then
+  ok "explicit_auth_flows 白名单仅 SRP"
+else
+  err "explicit_auth_flows = [${FLOWS% }]（应为仅 ALLOW_USER_SRP_AUTH）"
 fi
 
 grep -qE 'write_attributes\s*=\s*\[\]' "$TF" \
