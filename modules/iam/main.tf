@@ -869,9 +869,9 @@ resource "aws_iam_role_policy" "maintenance" {
       },
       {
         # daily_reconcile：把回收站超过 14 天的笔记交给 purge_notes 任务删除
-        Sid      = "InvokeJobsWorker"
-        Effect   = "Allow"
-        Action   = ["lambda:InvokeFunction"]
+        Sid    = "InvokeJobsWorker"
+        Effect = "Allow"
+        Action = ["lambda:InvokeFunction"]
         Resource = [
           "arn:${local.partition}:lambda:${var.region}:${local.account_id}:function:${var.project}-jobs-run-api",
           "arn:${local.partition}:lambda:${var.region}:${local.account_id}:function:${var.project}-jobs-run-api:${local.lambda_alias}",
