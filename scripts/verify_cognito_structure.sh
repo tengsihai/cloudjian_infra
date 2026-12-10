@@ -38,10 +38,12 @@ grep -qE 'refresh_token\s*=\s*"days"' "$TF" \
   && ok "RefreshToken 单位为天" || err "RefreshToken 单位应为 days"
 # SPA 用 InitiateAuth(REFRESH_TOKEN_AUTH) 续期；该流与 refresh token 轮换互斥，
 # 所以轮换必须关闭，显式流必须包含 ALLOW_REFRESH_TOKEN_AUTH。
-if awk '/refresh_token_rotation/,/}/' "$TF" | grep -qE 'feature\s*=\s*"DISABLED"'; then
-  ok "RefreshToken 轮换已关闭"
+ROTATION=$(awk '/refresh_token_rotation/,/}/' "$TF")
+if grep -qE 'feature\s*=\s*"DISABLED"' <<<"$ROTATION" \
+  && grep -qE 'retry_grace_period_seconds\s*=\s*0' <<<"$ROTATION"; then
+  ok "RefreshToken 轮换已关闭（grace=0）"
 else
-  err "refresh_token_rotation 必须为 DISABLED（轮换与 REFRESH_TOKEN_AUTH 互斥）"
+  err "refresh_token_rotation 必须为 DISABLED 且 retry_grace_period_seconds=0"
 fi
 
 grep -q 'ALLOW_USER_SRP_AUTH' "$TF" \
