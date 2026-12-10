@@ -75,8 +75,11 @@ resource "aws_cognito_user_pool_client" "app" {
   }
 
   # 轮换与 REFRESH_TOKEN_AUTH 不兼容；关闭轮换，SPA 才能持续续期 AccessToken。
+  # grace 必须显式写 0：DISABLED 时 AWS 返回 0，省略会触发 provider
+  # "inconsistent result after apply"（配置 null，远端 0）。
   refresh_token_rotation {
-    feature = "DISABLED"
+    feature                    = "DISABLED"
+    retry_grace_period_seconds = 0
   }
 
   # WriteAttributes 为空集：不允许客户端改写属性
