@@ -36,23 +36,26 @@ grep -qE 'refresh_token_validity\s*=\s*14' "$TF" \
   && ok "RefreshToken=14 天" || err "RefreshToken 有效期不是 14 天"
 grep -qE 'refresh_token\s*=\s*"days"' "$TF" \
   && ok "RefreshToken 单位为天" || err "RefreshToken 单位应为 days"
-grep -q 'refresh_token_rotation' "$TF" \
-  && ok "RefreshToken 轮换已开" || err "缺少 refresh_token_rotation"
+# SPA 用 InitiateAuth(REFRESH_TOKEN_AUTH) 续期；该流与 refresh token 轮换互斥，
+# 所以轮换必须关闭，显式流必须包含 ALLOW_REFRESH_TOKEN_AUTH。
+if awk '/refresh_token_rotation/,/}/' "$TF" | grep -qE 'feature\s*=\s*"DISABLED"'; then
+  ok "RefreshToken 轮换已关闭"
+else
+  err "refresh_token_rotation 必须为 DISABLED（轮换与 REFRESH_TOKEN_AUTH 互斥）"
+fi
 
 grep -q 'ALLOW_USER_SRP_AUTH' "$TF" \
   && ok "SRP 流已开" || err "缺少 ALLOW_USER_SRP_AUTH"
-# 开启 refresh_token_rotation 后，RefreshToken 流由 Cognito 隐式允许；
-# 在 explicit_auth_flows 里显式声明会被 UpdateUserPoolClient 拒绝。
 FLOWS=$(awk '/explicit_auth_flows/,/\]/' "$TF" | grep -oE 'ALLOW_[A-Z_]+' | sort -u | tr '\n' ' ')
 if [[ "$FLOWS" == *"ALLOW_REFRESH_TOKEN_AUTH"* ]]; then
-  err "开启轮换后 explicit_auth_flows 不得包含 ALLOW_REFRESH_TOKEN_AUTH"
+  ok "RefreshToken 流已显式允许"
 else
-  ok "RefreshToken 流由轮换隐式允许"
+  err "explicit_auth_flows 缺少 ALLOW_REFRESH_TOKEN_AUTH"
 fi
-if [[ "$FLOWS" == "ALLOW_USER_SRP_AUTH " ]]; then
-  ok "explicit_auth_flows 白名单仅 SRP"
+if [[ "$FLOWS" == "ALLOW_REFRESH_TOKEN_AUTH ALLOW_USER_SRP_AUTH " ]]; then
+  ok "explicit_auth_flows 白名单 = SRP + RefreshToken"
 else
-  err "explicit_auth_flows = [${FLOWS% }]（应为仅 ALLOW_USER_SRP_AUTH）"
+  err "explicit_auth_flows = [${FLOWS% }]（应为 ALLOW_USER_SRP_AUTH + ALLOW_REFRESH_TOKEN_AUTH）"
 fi
 
 grep -qE 'write_attributes\s*=\s*\[\]' "$TF" \

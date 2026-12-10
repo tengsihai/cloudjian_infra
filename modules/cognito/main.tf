@@ -1,5 +1,5 @@
 # Cognito 用户池与 App Client
-# - App Client：Access/Id 各 20h、RefreshToken 14 天滑动续期、WriteAttributes 空、Revocation
+# - App Client：Access/Id 各 20h、RefreshToken 自登录起 14 天固定、WriteAttributes 空、Revocation
 # - 密码策略：Cognito 只能管下限与字符类别；20 位上限由前端 + Lambda 校验（业务侧约束）
 # - Groups：admin / user（role 真源在注册表，Group 只影响前端菜单）
 
@@ -52,14 +52,18 @@ resource "aws_cognito_user_pool_client" "app" {
   enable_token_revocation              = true
   allowed_oauth_flows_user_pool_client = false
 
-  # SRP 登录 + RefreshToken 续期：活跃使用会滚动续期，非活跃约 14 天后失效。
-  # 开启轮换后 RefreshToken 流由 Cognito 隐式允许，不能再显式声明
-  # ALLOW_REFRESH_TOKEN_AUTH（否则 UpdateUserPoolClient 报 InvalidParameterException）。
+  # SPA 用 InitiateAuth(REFRESH_TOKEN_AUTH) 自动换新 AccessToken，必须显式允许该流。
+  # 注意：Cognito 的 refresh token 轮换与 REFRESH_TOKEN_AUTH 互斥，开启轮换后
+  # 浏览器端只能改用 GetTokensFromRefreshToken（需 AWS 凭证签名）或带域名的
+  # OAuth /oauth2/token；因此在当前的纯 SPA 架构下关闭轮换。
   explicit_auth_flows = [
     "ALLOW_USER_SRP_AUTH",
+    "ALLOW_REFRESH_TOKEN_AUTH",
   ]
 
-  # Access/Id 仍为 20h；RefreshToken 14 天，并开启轮换实现滑动续期
+  # Access/Id 各 20h；RefreshToken 自首次登录起 14 天固定有效。Cognito 的轮换
+  # 只会在同一窗口内换发新 token，并不会延长有效期，因此这里不提供「滑动续期」。
+  # 14 天是产品取舍：凭证有效期短一些以降低泄露风险，代价是活跃用户也需两周重登一次。
   access_token_validity  = 20
   id_token_validity      = 20
   refresh_token_validity = 14
@@ -70,9 +74,9 @@ resource "aws_cognito_user_pool_client" "app" {
     refresh_token = "days"
   }
 
+  # 轮换与 REFRESH_TOKEN_AUTH 不兼容；关闭轮换，SPA 才能持续续期 AccessToken。
   refresh_token_rotation {
-    feature                    = "ENABLED"
-    retry_grace_period_seconds = 60
+    feature = "DISABLED"
   }
 
   # WriteAttributes 为空集：不允许客户端改写属性
