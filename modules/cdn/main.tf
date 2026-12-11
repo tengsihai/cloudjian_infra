@@ -79,7 +79,7 @@ resource "aws_cloudfront_distribution" "cdn" {
   is_ipv6_enabled     = true
   comment             = "${var.project} web + public assets"
   default_root_object = "index.html"
-  price_class         = "PriceClass_200" # 东京 + 北美/欧洲，够用且低于全区域
+  price_class         = "PriceClass_All" # 使用全部边缘站点，优先最佳访问性能
 
   origin {
     origin_id                = "s3-data"
