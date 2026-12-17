@@ -11,7 +11,7 @@ output "budget_limit_usd" {
 }
 
 output "cost_allocation_tag_keys" {
-  value = ["Project", "Component", "Environment", "ManagedBy"]
+  value = var.cost_allocation_tag_keys
 }
 
 output "alarm_names" {

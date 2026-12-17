@@ -119,7 +119,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
   bucket = aws_s3_bucket.data.id
 
   # 档 1：回收站 / 版本历史 / 随删图片 —— 30 天
-  # 写入侧由 backend 的 put_with_retention / copy_with_retention 打标
+  # 写入侧由 backend 的 common.put_* / copy_object 通过 tags={"cj:retention": "30d"} 打标
   rule {
     id     = "retention-30d"
     status = "Enabled"

@@ -61,7 +61,7 @@ assert_status "/${U}/notes/secret.md" 403 "private note path"
 assert_status "/${U}/index.parquet" 403 "index.parquet"
 assert_status "/${U}/.dir_meta.json" 403 "dir_meta"
 assert_status "/${U}/assets/private/x.png" 403 "private asset"
-assert_status "/${U}/assets/_refs.json" 403 "refs json"
+assert_status "/${U}/assets/_refs.msgpack" 403 "refs msgpack"
 assert_status "/${U}/search/shard-0.json.gz" 403 "search shard"
 
 # 带扩展名但不在白名单 → 403

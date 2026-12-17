@@ -5,7 +5,16 @@
 # 用法：
 #   ./scripts/verify_routes_live.sh            # 校验 + 打印快照
 #   SNAPSHOT=routes.json ./scripts/verify_routes_live.sh   # 另存 JSON
+#   ./scripts/verify_routes_live.sh --allow-empty           # 仅 infra deploy：API 尚无路由时跳过
 set -euo pipefail
+
+ALLOW_EMPTY=0
+for arg in "$@"; do
+  case "$arg" in
+    --allow-empty) ALLOW_EMPTY=1 ;;
+    *) echo "未知参数: $arg" >&2; exit 2 ;;
+  esac
+done
 
 REGION="${AWS_REGION:-ap-northeast-1}"
 AUTHORIZER_ID=$(aws ssm get-parameter --name /cloudjian/jwt-authorizer-id \
@@ -17,12 +26,17 @@ echo "==> api=$API_ID authorizer=$AUTHORIZER_ID"
 
 ROUTES_JSON=$(aws apigatewayv2 get-routes --api-id "$API_ID" --region "$REGION")
 
-python - "$ROUTES_JSON" "$AUTHORIZER_ID" "${SNAPSHOT:-}" <<'PY'
+python - "$ROUTES_JSON" "$AUTHORIZER_ID" "${SNAPSHOT:-}" "$ALLOW_EMPTY" <<'PY'
 import json, sys
 
 routes = json.loads(sys.argv[1]).get("Items", [])
 authorizer_id = sys.argv[2]
 snapshot_path = sys.argv[3] if len(sys.argv) > 3 else ""
+allow_empty = sys.argv[4] == "1" if len(sys.argv) > 4 else False
+
+if allow_empty and not routes:
+    print("  skip: API 尚无路由（backend 尚未首次部署），跳过路由存活校验")
+    sys.exit(0)
 
 fail = 0
 def ok(m): print("  ok:", m)

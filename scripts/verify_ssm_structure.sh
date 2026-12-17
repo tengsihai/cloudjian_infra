@@ -5,6 +5,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SSM="$ROOT/modules/ssm/main.tf"
+SSM_VARS="$ROOT/modules/ssm/variables.tf"
+KEYS_FILE="$ROOT/scripts/ssm_keys.txt"
 ROOT_SSM="$ROOT/ssm.tf"
 IAM="$ROOT/modules/iam/main.tf"
 ROUTES_LIVE="$ROOT/scripts/verify_routes_live.sh"
@@ -14,30 +16,69 @@ err() { echo "FAIL: $*" >&2; FAIL=1; }
 ok()  { echo "  ok: $*"; }
 
 [[ -f "$SSM" ]] || { err "缺少 $SSM"; exit 1; }
+[[ -f "$KEYS_FILE" ]] || { err "缺少 $KEYS_FILE"; exit 1; }
 
-# —— 参数全表（infra 写入 13 条 + release/archive）——
-REQUIRED_KEYS=(
-  bucket artifacts-bucket cdn-domain cdn-arn api-url user-pool-id client-id
-  region lambda-exec-role-arn lambda-alias api-id jwt-authorizer-id
-  maintenance-role-arn
-)
+# —— 参数全表：共享清单 scripts/ssm_keys.txt（19 条）与 local.bus 双向核对 ——
+mapfile -t REQUIRED_KEYS < <(grep -vE '^[[:space:]]*(#|$)' "$KEYS_FILE")
+if [[ "${#REQUIRED_KEYS[@]}" -ne 19 ]]; then
+  err "ssm_keys.txt 应有 19 个 key，实际 ${#REQUIRED_KEYS[@]}"
+else
+  ok "ssm_keys.txt 含 19 个 key"
+fi
+DUP_KEYS=$(printf '%s\n' "${REQUIRED_KEYS[@]}" | sort | uniq -d)
+if [[ -n "$DUP_KEYS" ]]; then
+  err "ssm_keys.txt 有重复 key: ${DUP_KEYS}"
+else
+  ok "ssm_keys.txt 无重复 key"
+fi
+mapfile -t ACTUAL_KEYS < <(awk '
+  /^[[:space:]]*bus[[:space:]]*=[[:space:]]*\{/ { in_bus=1; next }
+  in_bus && /^[[:space:]]*\}/ { in_bus=0; next }
+  in_bus {
+    line=$0
+    sub(/^[[:space:]]+/, "", line)
+    if (line ~ /^#/ || line == "") next
+    if (match(line, /^[a-z0-9-]+[[:space:]]*=/)) {
+      key=line
+      sub(/[[:space:]]*=.*/, "", key)
+      print key
+    }
+  }
+' "$SSM" | sort -u)
 for k in "${REQUIRED_KEYS[@]}"; do
-  if grep -qE "^\s+${k//./\\.}\s*=" "$SSM" || grep -q "\"${k}\"" "$SSM" || grep -qE "^\s+${k}\s*=" "$SSM"; then
+  if printf '%s\n' "${ACTUAL_KEYS[@]}" | grep -qxF "$k"; then
     ok "bus 含 ${k}"
   else
-    # locals.bus 形如 `bucket = var.bucket`
-    if grep -E "^\s+${k}\s*=" "$SSM" >/dev/null; then
-      ok "bus 含 ${k}"
-    else
-      err "缺少参数 key: ${k}"
-    fi
+    err "缺少参数 key: ${k}"
   fi
 done
+for k in "${ACTUAL_KEYS[@]}"; do
+  if ! printf '%s\n' "${REQUIRED_KEYS[@]}" | grep -qxF "$k"; then
+    err "bus 含未登记参数 key: ${k}（请同步 scripts/ssm_keys.txt 与文档 05）"
+  fi
+done
+if grep -qE 'for_each[[:space:]]*=[[:space:]]*local\.bus' "$SSM"; then
+  ok "bus 由 for_each = local.bus 生成"
+else
+  err "aws_ssm_parameter.bus 未使用 for_each = local.bus"
+fi
 
 if grep -q 'release/archive' "$SSM"; then
   ok "release/archive 由 infra 管理"
 else
   err "缺少 release/archive"
+fi
+if grep -qE 'resource[[:space:]]+"aws_ssm_parameter"[[:space:]]+"release_archive"' "$SSM" \
+  && grep -qE 'ignore_changes[[:space:]]*=[[:space:]]*\[value\]' "$SSM"; then
+  ok "release_archive 资源含 ignore_changes = [value]"
+else
+  err "release_archive 资源或 ignore_changes = [value] 缺失"
+fi
+if [[ -f "$SSM_VARS" ]] \
+  && awk '/variable "storage_mode"/,/^}/' "$SSM_VARS" | grep -qE 'default[[:space:]]*=[[:space:]]*"ddb"'; then
+  ok "storage_mode 默认 ddb"
+else
+  err "modules/ssm storage_mode 默认不是 ddb"
 fi
 
 # —— 7.2 单一写方：infra 不得创建 release/backend|frontend ——

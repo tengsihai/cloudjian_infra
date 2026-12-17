@@ -89,7 +89,7 @@ GitHub 侧前置：
 | `storage-mode` | 后端当前不读取（元数据固定走 DynamoDB，正文/对象在 S3）；参数仅保留待后续清理 |
 | 其它 | 先查 [05-SSM参数总线](https://github.com/tengsihai/cloudjian_docs/blob/main/infra/05-SSM参数总线.md) §1 的「读取方」列 |
 
-前后端 CI **第一步**校验所需参数存在，缺失即失败并提示「请先执行 infra 流水线」——所以 **infra 先行**。
+前后端部署流水线在读取部署契约时（OIDC 之后的首个 AWS 步骤）校验所需参数存在，缺失即失败并提示「请先执行 infra 流水线」——所以 **infra 先行**。
 
 ## 演练栈隔离
 
@@ -120,7 +120,7 @@ GitHub 侧前置：
 - 平台告警清单：API 5xx、CF 5xx%、412 冲突、JOB_RUNNING、SHARE_REVOKED、PublishFailed
 - **JOB_RUNNING / SHARE_REVOKED 走 backend EMF 指标**（namespace `cloudjian`，指标名 `JobRunning` / `ShareRevoked`），不计入 5xx 口径；`PublishFailed` 由 backend 部署失败 job 写入同一命名空间
 - Budgets：`cloudjian` $5/月，ACTUAL 80%/100%（有邮箱才挂通知）
-- Cost Allocation Tags：默认激活 `Project` / `Environment` / `ManagedBy`；`Component` 等首批资源打标后约 24 小时（账单里出现该键）再加入 `cost_allocation_tag_keys`
+- Cost Allocation Tags：默认激活 `Project` / `Environment` / `ManagedBy`；`Component` / `Repository` 等首批资源打标后约 24 小时（账单里出现该键）再加入 `cost_allocation_tag_keys`（未激活时 live 脚本仅告警）
 
 实测：`./scripts/verify_observability_live.sh`（apply 后）
 
@@ -161,7 +161,7 @@ GitHub 侧前置：
    - `./scripts/verify_ssm_live.sh`、`./scripts/verify_bucket_policy.sh`
    - `./scripts/verify_lifecycle_live.sh`、`./scripts/verify_cdn_matrix.sh`
    - `./scripts/verify_observability_live.sh`
-   - `./scripts/verify_routes_live.sh`（期望清单对齐 `cloudjian_backend/routes.json` 的 51 条路由）
+   - `./scripts/verify_routes_live.sh`（期望清单对齐 `cloudjian_backend/routes.json` 的 51 条路由；deploy 流水线使用 `--allow-empty`，首次 infra apply 空路由跳过、注册后失败即阻断）
 5. 确认 SNS 订阅确认邮件已点击、`budget_alert_emails` 收件人正确（否则告警/预算邮件收不到）。
 
 ## 文档

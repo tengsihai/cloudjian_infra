@@ -6,6 +6,10 @@
 #   SNAPSHOT=ssm.json ./scripts/verify_ssm_live.sh
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KEYS_FILE="$ROOT/scripts/ssm_keys.txt"
+[[ -f "$KEYS_FILE" ]] || { echo "缺少 $KEYS_FILE" >&2; exit 1; }
+
 REGION="${AWS_REGION:-ap-northeast-1}"
 PATH_PREFIX="${CJ_SSM_PATH:-/cloudjian/}"
 
@@ -108,11 +112,12 @@ PARAMS_JSON=$(aws ssm get-parameters-by-path \
   --query 'Parameters[].{name:Name,type:Type,value:Value}' \
   --output json)
 
-python - "$PARAMS_JSON" "${SNAPSHOT:-}" <<'PY'
+python - "$PARAMS_JSON" "${SNAPSHOT:-}" "$KEYS_FILE" <<'PY'
 import json, sys
 
 params = json.loads(sys.argv[1])
 snapshot_path = sys.argv[2] if len(sys.argv) > 2 else ""
+keys_path = sys.argv[3]
 
 fail = 0
 def ok(m): print("  ok:", m)
@@ -123,25 +128,20 @@ def err(m):
 
 by_name = {p["name"]: p for p in params}
 
-# infra 写入的 11 条
-required = [
-    "/cloudjian/bucket",
-    "/cloudjian/cdn-domain",
-    "/cloudjian/cdn-arn",
-    "/cloudjian/api-url",
-    "/cloudjian/user-pool-id",
-    "/cloudjian/client-id",
-    "/cloudjian/region",
-    "/cloudjian/lambda-exec-role-arn",
-    "/cloudjian/lambda-alias",
-    "/cloudjian/api-id",
-    "/cloudjian/jwt-authorizer-id",
+# infra 写入的 19 条：清单与 modules/ssm/local.bus 共用 scripts/ssm_keys.txt
+required_keys = [
+    line.strip()
+    for line in open(keys_path, encoding="utf-8")
+    if line.strip() and not line.lstrip().startswith("#")
 ]
+if len(required_keys) != 19:
+    err(f"ssm_keys.txt 应有 19 个 key，实际 {len(required_keys)}")
+required = [f"/cloudjian/{k}" for k in required_keys]
 missing = [n for n in required if n not in by_name]
 if missing:
     err(f"缺参: {missing}（先跑 infra apply）")
 else:
-    ok(f"infra 11 条齐全")
+    ok(f"infra {len(required_keys)} 条齐全")
 
 # release/archive：infra 唯一写方，键应存在（值可被 main 流水线覆盖）
 arch = "/cloudjian/release/archive"
