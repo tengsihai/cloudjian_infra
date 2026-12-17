@@ -74,7 +74,7 @@ for k in source task schedule; do
   grep -q "^\s*$k\s*=" "$TF" || err "input 缺字段 $k"
 done
 grep -q 'source   = "aws.scheduler"' "$TF" \
-  && ok "input 含 source/task/schedule" || err "input.source 不是 aws.scheduler（45-维护任务 §2）"
+  && ok "input 含 source/task/schedule" || err "input.source 不是 aws.scheduler（调度器固定发送 aws.scheduler；45-维护任务 §2）"
 
 # 调度组名匹配 IAM SourceArn cloudjian-*
 if grep -q 'schedule-group/${var.project}-\*' "$IAM" || grep -q 'schedule-group/cloudjian-\*' "$IAM"; then

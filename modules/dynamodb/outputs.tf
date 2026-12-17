@@ -33,3 +33,23 @@ output "table_arns" {
     aws_dynamodb_table.users.arn,
   ]
 }
+
+output "notes_table_arn" {
+  description = "笔记索引表 ARN（维护角色最小权限）"
+  value       = aws_dynamodb_table.notes.arn
+}
+
+output "shares_table_arn" {
+  description = "共享关系表 ARN（维护角色最小权限）"
+  value       = aws_dynamodb_table.shares.arn
+}
+
+output "jobs_table_arn" {
+  description = "任务与锁表 ARN（维护角色最小权限）"
+  value       = aws_dynamodb_table.jobs.arn
+}
+
+output "users_table_arn" {
+  description = "注册表/偏好表 ARN（维护角色最小权限）"
+  value       = aws_dynamodb_table.users.arn
+}

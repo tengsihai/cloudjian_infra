@@ -788,7 +788,8 @@ resource "aws_iam_role_policy" "scheduler" {
 # ————————————————————————————— 维护函数角色 —————————————————————————————
 # docs/backend/功能设计/45-维护任务 §6：只接受 EventBridge 触发，执行角色不授予
 # 写笔记与写图片的权限。所以 maintenance 单列角色：只读网关/Lambda 元数据，
-# 只写「共享给我」收件箱、users/*/search/ 与 public_index/ 下的段合并产物。
+# 只写 users/*/search/ 与 public_index/ 下的段合并产物；DynamoDB 按表最小权限
+# （见 maintenance_dynamodb）。共享收件箱已由 shares.ByGrantee 直接查询，不写 _share_inbox。
 
 resource "aws_iam_role" "maintenance" {
   name = "${var.project}-maintenance-role"
@@ -841,7 +842,7 @@ resource "aws_iam_role_policy" "maintenance" {
         Resource = "arn:${local.partition}:lambda:${var.region}:${local.account_id}:layer:${var.project}-*"
       },
       {
-        # daily_reconcile 读 shares/ 与注册表；daily_index_check 只读抽查（含 public_index）
+        # daily_reconcile 读 shares/ 与注册表；daily_index_check 只读抽查（含 public_index 与 assets/_refs.msgpack）
         Sid      = "ReadUserData"
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
@@ -858,18 +859,6 @@ resource "aws_iam_role_policy" "maintenance" {
             "s3:prefix" = ["users/", "users/*", "public_index/", "public_index/*"]
           }
         }
-      },
-      {
-        # daily_reconcile 的唯一写目标：反向索引收件箱。
-        # 整表重建走「写临时 key → copy 替换 → 删临时 key」，所以临时 key 也要
-        # Put/Delete；DeleteObject 只落到 .tmp，正式对象由 copy 覆盖。
-        Sid    = "WriteShareInbox"
-        Effect = "Allow"
-        Action = ["s3:PutObject", "s3:DeleteObject"]
-        Resource = [
-          "${var.data_bucket_arn}/users/_share_inbox.parquet",
-          "${var.data_bucket_arn}/users/_share_inbox.parquet.tmp",
-        ]
       },
       {
         # daily_index_check 段合并：回放段写 base 分片、写 compaction 水位、删已合并段。
@@ -905,8 +894,9 @@ resource "aws_iam_role_policy" "maintenance" {
   })
 }
 
-# 维护函数：重建/对账/迁移需要读写 DynamoDB 元数据。
-# 单独成策略，不改上面「只写收件箱/搜索段」的 S3 写范围。
+# 维护函数：按实际职责授予 DynamoDB 最小权限（见 docs/backend/共同设计/05-DynamoDB设计 §6.2 / 审计 M-19）。
+# notes 只读、users/shares 只读、shares/jobs 仅修 ttl、jobs 建清理任务与锁；
+# 不授予写入 notes/dirs、共享业务字段或图片的权限。
 resource "aws_iam_role_policy" "maintenance_dynamodb" {
   count = length(var.dynamodb_table_arns) > 0 ? 1 : 0
 
@@ -915,19 +905,31 @@ resource "aws_iam_role_policy" "maintenance_dynamodb" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid    = "MetadataTables"
-      Effect = "Allow"
-      Action = [
-        "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem",
-        "dynamodb:Query", "dynamodb:Scan",
-        "dynamodb:BatchGetItem", "dynamodb:BatchWriteItem",
-        "dynamodb:TransactWriteItems", "dynamodb:ConditionCheckItem",
-      ]
-      Resource = concat(
-        var.dynamodb_table_arns,
-        [for arn in var.dynamodb_table_arns : "${arn}/index/*"],
-      )
-    }]
+    Statement = [
+      {
+        Sid      = "ReadNotes"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:Query"]
+        Resource = [var.notes_table_arn, "${var.notes_table_arn}/index/*"]
+      },
+      {
+        Sid      = "ReadUsers"
+        Effect   = "Allow"
+        Action   = ["dynamodb:Scan"]
+        Resource = var.users_table_arn
+      },
+      {
+        Sid      = "ReadSharesAndRepairTtl"
+        Effect   = "Allow"
+        Action   = ["dynamodb:Scan", "dynamodb:UpdateItem"]
+        Resource = var.shares_table_arn
+      },
+      {
+        Sid      = "JobsAndRepairTtl"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Scan"]
+        Resource = var.jobs_table_arn
+      },
+    ]
   })
 }

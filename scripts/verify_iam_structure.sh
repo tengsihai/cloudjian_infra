@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 结构校验：三角色 sub 精确匹配、terraform 角色无 lambda:*、
 # PassRole 限定、lambda-role 不含 deploy/*、scheduler 仅 maintenance:live、
-# maintenance 写动作只到收件箱、users/*/search/ 与 public_index/。
+# maintenance 写动作只到 users/*/search/ 与 public_index/（不写旧收件箱、正文、图片）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -182,7 +182,12 @@ else
   err "缺少 LambdaSelfInvoke（异步任务靠自调用续跑）"
 fi
 
-# 12) maintenance 角色：写动作只到收件箱（含 .tmp）、users/*/search/ 与 public_index/，正文/图片不可写
+# 12) maintenance 角色：写动作只到 users/*/search/ 与 public_index/，正文/图片不可写；旧收件箱权限已移除
+if grep -q 'users/_share_inbox' "$TF"; then
+  err "maintenance 仍授予旧收件箱 _share_inbox 权限（共享关系由 shares.ByGrantee 查询）"
+else
+  ok "maintenance 无旧收件箱权限"
+fi
 python - "$TF" <<'PY' || FAIL=1
 import re
 import sys
@@ -193,8 +198,6 @@ if not m:
     print("FAIL: 缺少 maintenance 策略块", file=sys.stderr)
     sys.exit(1)
 allowed = {
-    "${var.data_bucket_arn}/users/_share_inbox.parquet",
-    "${var.data_bucket_arn}/users/_share_inbox.parquet.tmp",
     "${var.data_bucket_arn}/users/*/search/*",
     "${var.data_bucket_arn}/public_index/*",
 }
@@ -213,10 +216,17 @@ if bad:
     print("FAIL: maintenance 写动作越界:", sorted(set(bad)), file=sys.stderr)
     sys.exit(1)
 if not {"s3:PutObject", "s3:DeleteObject"} <= seen:
-    print("FAIL: maintenance 写动作不全（收件箱/段合并需 Put + Delete）", file=sys.stderr)
+    print("FAIL: maintenance 写动作不全（段合并需 Put + Delete）", file=sys.stderr)
     sys.exit(1)
-print("  ok: maintenance 写动作仅收件箱、users/*/search/* 与 public_index/*")
+print("  ok: maintenance 写动作仅 users/*/search/* 与 public_index/*")
 PY
+
+# 12b) maintenance DynamoDB 按表最小权限：不得回退为绑定全部表的 MetadataTables 策略
+if block maintenance_dynamodb | grep -q 'Sid *= *"MetadataTables"'; then
+  err "maintenance DynamoDB 策略仍绑定全部表（应按表最小权限）"
+else
+  ok "maintenance DynamoDB 按表最小权限"
+fi
 
 if [[ "$FAIL" -ne 0 ]]; then
   echo "verify_iam_structure: FAILED" >&2
