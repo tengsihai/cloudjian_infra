@@ -15,9 +15,9 @@ locals {
   # 三类调度：task 名由 backend maintenance 解释
   schedules = {
     cloudjian-daily-reconcile = {
-      expr = "cron(0 1 * * ? *)" # 每日 01:00 JST 收件箱对账
+      expr = "cron(0 1 * * ? *)" # 每日 01:00 JST 共享统计 + 过期回收站清理
       task = "daily_reconcile"
-      desc = "收件箱对账：按 grantee 重建 _share_inbox"
+      desc = "共享关系统计 + 排队过期回收站清理任务"
     }
     cloudjian-weekly-contract = {
       expr = "cron(0 4 ? * MON *)" # 每周一 04:00 JST 契约校验
@@ -25,9 +25,9 @@ locals {
       desc = "函数版本/别名/Layer ARN 契约校验"
     }
     cloudjian-daily-index-check = {
-      expr = "cron(0 3 * * ? *)" # 每日 03:00 JST 索引抽查（只读）
+      expr = "cron(0 3 * * ? *)" # 每日 03:00 JST 索引抽查 + 段合并
       task = "daily_index_check"
-      desc = "索引完整性抽查，只读"
+      desc = "索引抽查 + 搜索段合并（写派生索引）"
     }
   }
 }
@@ -66,7 +66,7 @@ resource "aws_scheduler_schedule" "this" {
 
     # task 由 maintenance 按 type 分发；不塞业务数据
     input = jsonencode({
-      # maintenance 只认 aws.scheduler（45-维护任务 §2 入参校验），其它取值直接拒绝执行
+      # 调度器固定发 aws.scheduler；maintenance 接受 aws.scheduler / aws.events（45-维护任务 §2），其它取值拒绝
       source   = "aws.scheduler"
       task     = each.value.task
       schedule = each.key

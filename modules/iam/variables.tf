@@ -38,3 +38,23 @@ variable "dynamodb_table_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "notes_table_arn" {
+  description = "cloudjian-notes 表 ARN（维护角色最小权限）"
+  type        = string
+}
+
+variable "shares_table_arn" {
+  description = "cloudjian-shares 表 ARN（维护角色最小权限）"
+  type        = string
+}
+
+variable "jobs_table_arn" {
+  description = "cloudjian-jobs 表 ARN（维护角色最小权限）"
+  type        = string
+}
+
+variable "users_table_arn" {
+  description = "cloudjian-users 表 ARN（维护角色最小权限）"
+  type        = string
+}
