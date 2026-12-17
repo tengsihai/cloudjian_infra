@@ -89,11 +89,12 @@ jobs:
           bash scripts/verify_ssm_structure.sh
           bash scripts/verify_observability_structure.sh
 
-      # apply 后可跑的 live 校验（SSM / 路由）；路由由 backend 注册，未注册时 routes 校验可失败
+      # apply 后可跑的 live 校验（SSM / 路由）。
+      # 路由由 backend 注册：首次 infra apply 尚无路由时 --allow-empty 跳过；注册后任何不一致都会阻断部署。
       - name: Live gates (SSM + routes)
         run: |
           bash scripts/verify_ssm_live.sh
-          bash scripts/verify_routes_live.sh || true
+          bash scripts/verify_routes_live.sh --allow-empty
 
       # 变更涉及桶策略/分发行为 → 匿名穿透验证
       - name: Detect policy/CDN changes

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 实测校验（apply 后）：调度、日志组保留、告警、预算、成本标签。
 #
-# 用法：./scripts/verify_p08_live.sh
+# 用法：./scripts/verify_observability_live.sh
 set -euo pipefail
 
 REGION="${AWS_REGION:-ap-northeast-1}"
@@ -142,16 +142,22 @@ else:
     else:
         ok("预算无邮件订阅（变量为空，控制台可补）")
 
-# 成本标签 Active
+# 成本标签 Active：默认变量激活 Project / Environment / ManagedBy；
+# Component、Repository 需等账单出现标签键后再加入 cost_allocation_tag_keys，缺失仅告警不失败。
 active = {
     t["TagKey"] for t in tags.get("CostAllocationTags", [])
     if t.get("Status") == "Active"
 }
-for k in ("Project", "Component", "Environment", "ManagedBy"):
+for k in ("Project", "Environment", "ManagedBy"):
     if k in active:
         ok(f"成本标签 {k} Active")
     else:
         err(f"成本标签 {k} 未激活")
+for k in ("Component", "Repository"):
+    if k in active:
+        ok(f"成本标签 {k} Active")
+    else:
+        print(f"  warn: 成本标签 {k} 未激活（默认变量未包含；账单出现该键后加入 cost_allocation_tag_keys）")
 
 sys.exit(fail)
 PY

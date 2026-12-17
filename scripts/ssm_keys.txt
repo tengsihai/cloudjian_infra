@@ -1,0 +1,21 @@
+# /cloudjian/* 参数总线的 infra 写入清单（与 modules/ssm/main.tf local.bus 保持一致）
+# verify_ssm_structure.sh / verify_ssm_live.sh 共用；新增/删除 key 时同步本文件与文档 05。
+bucket
+artifacts-bucket
+cdn-domain
+cdn-arn
+api-url
+user-pool-id
+client-id
+region
+lambda-exec-role-arn
+lambda-alias
+api-id
+jwt-authorizer-id
+maintenance-role-arn
+dynamodb-notes-table
+dynamodb-dirs-table
+dynamodb-shares-table
+dynamodb-jobs-table
+dynamodb-users-table
+storage-mode

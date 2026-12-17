@@ -96,9 +96,9 @@ variable "dynamodb_users_table" {
 }
 
 variable "storage_mode" {
-  description = "→ /cloudjian/storage-mode（s3 / dual / ddb）"
+  description = "→ /cloudjian/storage-mode（s3 / dual / ddb；默认 ddb，与根变量一致）"
   type        = string
-  default     = "s3"
+  default     = "ddb"
 
   validation {
     condition     = contains(["s3", "dual", "ddb"], var.storage_mode)

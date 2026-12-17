@@ -137,6 +137,18 @@ else
   err "deploy 未接 verify_cdn_matrix"
 fi
 
+# —— deploy 不吞路由校验失败（首次 apply 空路由用 --allow-empty 显式放行）——
+if grep -qE 'verify_routes_live\.sh[[:space:]]*\|\|[[:space:]]*true' "$WF/deploy.yml"; then
+  err "deploy 吞掉了 verify_routes_live 失败（禁止 || true）"
+else
+  ok "deploy 不吞路由校验失败"
+fi
+if grep -q 'verify_routes_live.sh --allow-empty' "$WF/deploy.yml"; then
+  ok "deploy 路由校验使用 --allow-empty"
+else
+  err "deploy 未使用 verify_routes_live.sh --allow-empty"
+fi
+
 # —— 9.8 状态备份月度 ——
 if grep -q '0 4 1 \* \*' "$WF/state-backup.yml"; then
   ok "state-backup 每月 1 日"
