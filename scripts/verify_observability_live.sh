@@ -104,6 +104,22 @@ for a in (
         ok(f"告警 {a}")
     else:
         err(f"缺告警 {a}")
+# 业务指标告警必须指向统一命名空间 cloudjian（var.project）与约定指标名
+by_alarm = {a.get("AlarmName"): a for a in alarms.get("MetricAlarms", [])}
+project = os.environ.get("CJ_PROJECT", "cloudjian")
+for a, metric in (
+    ("cloudjian-note-conflict-412", "NoteConflict412"),
+    ("cloudjian-job-running", "JobRunning"),
+    ("cloudjian-share-revoked", "ShareRevoked"),
+    ("cloudjian-publish-failed", "PublishFailed"),
+):
+    item = by_alarm.get(a)
+    if not item:
+        continue
+    if item.get("Namespace") == project and item.get("MetricName") == metric:
+        ok(f"{a} → {project}/{metric}")
+    else:
+        err(f"{a} 指向 {item.get('Namespace')}/{item.get('MetricName')}（应为 {project}/{metric}）")
 # 预算
 bl = budgets.get("Budgets", [])
 bj = next((b for b in bl if b.get("BudgetName") == "cloudjian"), None)

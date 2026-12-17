@@ -334,6 +334,18 @@ resource "aws_iam_role_policy" "gha_backend" {
           "arn:${local.partition}:ssm:${var.region}:${local.account_id}:parameter/cloudjian/release/backend",
           "arn:${local.partition}:ssm:${var.region}:${local.account_id}:parameter/cloudjian/lambda-*",
         ]
+      },
+      {
+        # 部署失败 job 写 PublishFailed；PutMetricData 不支持资源级授权，按 namespace 收窄
+        Sid      = "PublishMetrics"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:PutMetricData"]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "cloudwatch:namespace" = var.project
+          }
+        }
       }
     ]
   })
@@ -799,7 +811,7 @@ resource "aws_iam_role_policy" "maintenance" {
     Version = "2012-10-17"
     Statement = [
       {
-        # weekly_contract：读路由清单，与 44 条比对
+        # weekly_contract：读路由清单，与 51 条比对
         Sid    = "ReadApiMetadata"
         Effect = "Allow"
         Action = ["apigateway:GET"]
@@ -809,7 +821,7 @@ resource "aws_iam_role_policy" "maintenance" {
         ]
       },
       {
-        # weekly_contract：查 46 个函数的别名与版本
+        # weekly_contract：查 55 个函数的别名、版本与逐函数层引用
         Sid    = "ReadLambdaMetadata"
         Effect = "Allow"
         Action = [
@@ -822,7 +834,7 @@ resource "aws_iam_role_policy" "maintenance" {
         ]
       },
       {
-        # weekly_contract：读两个 Layer 的最新版本 ARN
+        # weekly_contract：读三个 Layer（cloudjian-common / cloudjian-lib / cloudjian-pdf）元数据
         Sid      = "ReadLayerMetadata"
         Effect   = "Allow"
         Action   = ["lambda:ListLayerVersions", "lambda:GetLayerVersion"]

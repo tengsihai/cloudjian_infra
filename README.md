@@ -111,14 +111,14 @@ GitHub 侧前置：
 目标 ARN 固定 `...:function:cloudjian-maintenance-api:live`（可推导字符串，**不校验函数存在**）。
 弹性窗口 60 分钟；retry 2 次 / 1h。
 
-**函数未就绪窗口**：backend 首次发布前调度直调会失败（可读错误，不反复告警轰炸——所有告警 `treat_missing_data=notBreaching`）；**backend 首次发布 maintenance 后转绿**。发布失败依赖 backend CI 打点 `CloudJian/PublishFailed`（未打点前告警不触发）。
+**函数未就绪窗口**：backend 首次发布前调度直调会失败（可读错误，不反复告警轰炸——所有告警 `treat_missing_data=notBreaching`）；**backend 首次发布 maintenance 后转绿**。发布失败由 backend 部署工作流的独立失败 job（`environment: release`，自行通过 OIDC 取临时凭证）写 `cloudjian/PublishFailed=1`，因此 `deploy` 在任一步失败都会尝试打点；仅当 OIDC/角色或指标写入本身失败时依赖 GitHub Actions 失败通知。
 
 ### 告警与预算基线
 
 - 函数日志组与 30 天保留：**backend 部署时**创建并设置（infra 不枚举函数）
 - 告警动作 → SNS `cloudjian-alarms`（邮件订阅 = `budget_alert_emails`）
 - 平台告警清单：API 5xx、CF 5xx%、412 冲突、JOB_RUNNING、SHARE_REVOKED、PublishFailed
-- **JOB_RUNNING / SHARE_REVOKED 走 backend EMF 指标**（namespace `CloudJian`），不计入 5xx 口径
+- **JOB_RUNNING / SHARE_REVOKED 走 backend EMF 指标**（namespace `cloudjian`，指标名 `JobRunning` / `ShareRevoked`），不计入 5xx 口径；`PublishFailed` 由 backend 部署失败 job 写入同一命名空间
 - Budgets：`cloudjian` $5/月，ACTUAL 80%/100%（有邮箱才挂通知）
 - Cost Allocation Tags：默认激活 `Project` / `Environment` / `ManagedBy`；`Component` 等首批资源打标后约 24 小时（账单里出现该键）再加入 `cost_allocation_tag_keys`
 
