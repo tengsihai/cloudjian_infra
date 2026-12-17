@@ -52,7 +52,7 @@ else:
     ok("N8 = NONE 且无 authorizer")
 
 # 其余业务路由：JWT + authorizer_id 一致（N8 之外不允许 NONE）
-# 与 04-接口文档逐条对齐（N8 单独校验，其余 44 条必须 JWT）
+# 与 04-接口文档 51 条逐条对齐（N8 单独校验，其余 50 条必须 JWT）
 expected_jwt = [
     "GET /notes", "POST /notes",
     "GET /notes/{note_id}", "PUT /notes/{note_id}", "DELETE /notes/{note_id}",
@@ -60,12 +60,15 @@ expected_jwt = [
     "GET /trash", "POST /trash/purge", "POST /notes/{note_id}/public-link",
     "GET /notes/{note_id}/versions", "GET /notes/{note_id}/versions/{ts}",
     "POST /notes/{note_id}/versions/{ts}/restore", "DELETE /notes/{note_id}/versions/{ts}",
-    "GET /search", "GET /dirs", "POST /dirs", "PATCH /dirs", "DELETE /dirs",
+    "GET /search", "GET /graph",
+    "GET /dirs", "POST /dirs", "PATCH /dirs", "DELETE /dirs",
     "POST /dirs/move", "POST /dirs/restore",
     "GET /share-candidates", "GET /shares", "POST /shares", "DELETE /shares/{share_id}",
     "POST /assets/presign", "POST /assets/register",
     "GET /assets/{asset_id}/url", "POST /assets/urls", "GET /assets",
     "DELETE /assets/{asset_id}",
+    "POST /files/presign", "POST /files/register", "GET /files",
+    "GET /files/{file_id}/url", "DELETE /files/{file_id}",
     "GET /admin/users", "POST /admin/users", "PATCH /admin/users/{sub}",
     "DELETE /admin/users/{sub}", "POST /admin/users/{sub}/reset",
     "POST /admin/index-rebuild",
@@ -79,14 +82,14 @@ if missing:
 else:
     ok(f"路由齐全 ({len(expected_jwt)} 条 JWT + N8)")
 
-# 数量口径：接口文档共 45 条（N8 + 44 条 JWT）；新增路由须先改 docs/infra/02
-if len(expected_jwt) != 44:
-    err(f"expected_jwt 自身条数={len(expected_jwt)} (want 44)")
+# 数量口径：接口文档共 51 条（N8 + 50 条 JWT）；新增路由须先改 docs/infra/02
+if len(expected_jwt) != 50:
+    err(f"expected_jwt 自身条数={len(expected_jwt)} (want 50)")
 non_n8 = [k for k in by_key if k not in ("GET /public/notes/{public_token}", "$default")]
-if len(non_n8) != 44:
-    err(f"实测 JWT 路由={len(non_n8)} 条 (want 44，共 45 条含 N8)")
+if len(non_n8) != 50:
+    err(f"实测 JWT 路由={len(non_n8)} 条 (want 50，共 51 条含 N8)")
 else:
-    ok("实测 JWT 44 条（含 N8 共 45 条）")
+    ok("实测 JWT 50 条（含 N8 共 51 条）")
 
 # 全量：除 N8 外每条路由都必须 JWT 且 authorizer 与 SSM 一致
 bad = []
