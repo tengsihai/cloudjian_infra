@@ -111,7 +111,7 @@ GitHub 侧前置：
 目标 ARN 固定 `...:function:cloudjian-maintenance-api:live`（可推导字符串，**不校验函数存在**）。
 弹性窗口 60 分钟；retry 2 次 / 1h。
 
-**函数未就绪窗口**：backend 首次发布前调度直调会失败（可读错误，不反复告警轰炸——所有告警 `treat_missing_data=notBreaching`）；**backend 首次发布 maintenance 后转绿**。发布失败由 backend 部署工作流的失败 job 在取得 OIDC 凭证后写 `cloudjian/PublishFailed=1`；若失败发生在取得凭证之前，只能依赖 GitHub Actions 失败通知。
+**函数未就绪窗口**：backend 首次发布前调度直调会失败（可读错误，不反复告警轰炸——所有告警 `treat_missing_data=notBreaching`）；**backend 首次发布 maintenance 后转绿**。发布失败由 backend 部署工作流的独立失败 job（`environment: release`，自行通过 OIDC 取临时凭证）写 `cloudjian/PublishFailed=1`，因此 `deploy` 在任一步失败都会尝试打点；仅当 OIDC/角色或指标写入本身失败时依赖 GitHub Actions 失败通知。
 
 ### 告警与预算基线
 
