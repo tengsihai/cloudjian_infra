@@ -1,7 +1,7 @@
 # 可观测与预算
 # - 平台告警：API 5xx、CF 5xx、412 冲突、发布失败、Budgets、成本标签
 # - 函数日志组与保留期归 backend（部署时对 /aws/lambda/cloudjian-* 设 30 天）
-# - JOB_RUNNING / SHARE_REVOKED 由 backend 以 EMF 指标打点，infra 只建告警，不枚举函数
+# - 自定义指标统一命名空间 var.project（cloudjian），由 backend EMF / 部署工作流打点，infra 只建告警，不枚举函数
 # - 不枚举函数名：新增接口不需要改 infra
 
 locals {
@@ -115,7 +115,7 @@ resource "aws_cloudwatch_metric_alarm" "conflict_412" {
 
 # ————————————————————————————— JOB_RUNNING / SHARE_REVOKED（不进 5xx） —————————————————————————————
 
-# backend 以 EMF 输出 JobRunning / ShareRevoked 指标；infra 只建计数告警
+# backend common.dispatch 以 EMF 在访问日志输出 JobRunning / ShareRevoked（namespace var.project）；infra 只建计数告警
 resource "aws_cloudwatch_metric_alarm" "job_running" {
   alarm_name          = "${var.project}-job-running"
   alarm_description   = "JOB_RUNNING 打点升高（任务卡死）；独立计数，不计入 5xx"
@@ -161,13 +161,13 @@ resource "aws_cloudwatch_metric_alarm" "share_revoked" {
 }
 
 # ————————————————————————————— 发布失败 —————————————————————————————
-# backend CI 发布失败打点（namespace CloudJian / PublishFailed）；
+# backend 部署工作流失败 job 打点（namespace var.project / PublishFailed）；
 # 函数未发布前 notBreaching，不轰炸（8.4）。
 
 resource "aws_cloudwatch_metric_alarm" "publish_failed" {
   alarm_name          = "${var.project}-publish-failed"
   alarm_description   = "backend 发布失败打点（PublishFailed>0）；依赖 backend CI 打点"
-  namespace           = "CloudJian/PublishFailed"
+  namespace           = var.project
   metric_name         = "PublishFailed"
   statistic           = "Sum"
   period              = 300

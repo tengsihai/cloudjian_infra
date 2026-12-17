@@ -73,10 +73,30 @@ assert_alarm publish_failed period 300
 assert_alarm publish_failed evaluation_periods 1
 assert_alarm publish_failed threshold 0
 
-if grep -q 'namespace[[:space:]]*=[[:space:]]*"CloudJian/PublishFailed"' <<< "$(awk '/metric_alarm" "publish_failed"/,/^}/' "$TF")"; then
-  ok "publish-failed 命名空间 = CloudJian/PublishFailed"
+# 自定义指标统一 namespace = var.project（cloudjian）；publish_failed 不再使用旧命名空间
+assert_business_metric() { # alarm metric_name
+  local blk
+  blk=$(awk "/metric_alarm\" \"$1\"/,/^}/" "$TF")
+  if grep -qE 'namespace[[:space:]]*=[[:space:]]*var\.project' <<< "$blk" \
+    && grep -qE "metric_name[[:space:]]*=[[:space:]]*\"$2\"" <<< "$blk"; then
+    ok "$1 namespace = var.project / metric $2"
+  else
+    err "$1 namespace/metric 不符（应为 var.project / $2）"
+  fi
+}
+assert_business_metric conflict_412 NoteConflict412
+assert_business_metric job_running JobRunning
+assert_business_metric share_revoked ShareRevoked
+assert_business_metric publish_failed PublishFailed
+if grep -q 'CloudJian/PublishFailed' "$TF"; then
+  err "observability 仍引用旧命名空间 CloudJian/PublishFailed"
 else
-  err "publish-failed 命名空间不是 CloudJian/PublishFailed"
+  ok "无旧命名空间 CloudJian/PublishFailed"
+fi
+if grep -qE 'namespace[[:space:]]*=[[:space:]]*var\.project' <<< "$(awk '/log_metric_filter" "conflict_412"/,/^}/' "$TF")"; then
+  ok "412 metric filter 命名空间 = var.project"
+else
+  err "412 metric filter 命名空间不是 var.project"
 fi
 
 missing_nb=""

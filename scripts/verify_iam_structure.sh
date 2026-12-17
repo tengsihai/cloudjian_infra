@@ -105,6 +105,33 @@ else
   ok "backend 写方无 release/* 通配"
 fi
 
+# 8b) backend PutMetricData 仅限 namespace var.project（部署失败 job 写 PublishFailed）
+python - "$TF" <<'PY' || FAIL=1
+import re
+import sys
+
+src = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'aws_iam_role_policy" "gha_backend".*?\n}\n', src, re.S)
+if not m:
+    print("FAIL: 缺少 gha_backend 策略块", file=sys.stderr)
+    sys.exit(1)
+found = []
+for stmt in re.split(r'\n\s*Sid\s*=\s*"', m.group(0))[1:]:
+    if '"cloudwatch:PutMetricData"' not in stmt:
+        continue
+    found.append(stmt)
+    if not re.search(r'"cloudwatch:namespace"\s*=\s*var\.project', stmt):
+        print("FAIL: backend PutMetricData 未按 cloudwatch:namespace = var.project 收窄", file=sys.stderr)
+        sys.exit(1)
+    if re.search(r'"cloudwatch:namespace"\s*=\s*"\*"', stmt):
+        print("FAIL: backend PutMetricData namespace 出现通配", file=sys.stderr)
+        sys.exit(1)
+if not found:
+    print("FAIL: backend 角色缺少 cloudwatch:PutMetricData（PublishFailed 打点）", file=sys.stderr)
+    sys.exit(1)
+print("  ok: backend PutMetricData 仅限 namespace var.project")
+PY
+
 # 9) lambda-role Cognito 段：动作逐一列举、限本池、含删除用户与自助改密所需动作
 LAMBDA_BLOCK=$(block lambda_execution)
 if echo "$LAMBDA_BLOCK" | grep -q '"cognito-idp:\*"'; then
