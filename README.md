@@ -1,18 +1,19 @@
 # cloudjian_infra — 云笺基础设施工程
 
+> 项目状态：**准备上线**。基础设施是全栈底座，发布顺序：**infra → backend → frontend**。
 > 设计依据：infra 文档与共同文档（见文末「文档」）。
-> **全部门文档入口（新人先读）**（私有仓 `cloudjian_docs`）：[infra 文档](https://github.com/tengsihai/cloudjian_docs/blob/main/infra/README.md)、[共同文档](https://github.com/tengsihai/cloudjian_docs/tree/main/共同文档)
 > **只创建资源与校验脚本，不创建 Lambda/Layer，不部署 VPC，不 `s3 sync` 前端产物。**
 
 ## 仓库结构
 
 ```text
 cloudjian_infra/
-├── main.tf / providers.tf / backend.tf / variables.tf   # 单环境根配置（workspace=tokyo）
+├── main.tf / providers.tf / backend.tf / variables.tf / versions.tf   # 单环境根配置（workspace=tokyo）
+├── *.tf                                                 # 各模块装配（storage / cdn / cognito / apigw / iam / dynamodb / ssm / scheduler / observability）
 ├── network.tf                                           # 网络装配入口（空）
 ├── modules/
 │   ├── network/       # 空模块 + VPC 演进接线说明（enable_vpc=false）
-│   ├── storage/       # 桶、生命周期、策略、OAC、CORS
+│   ├── storage/       # 数据桶、制品桶、生命周期、策略、OAC、CORS
 │   ├── cdn/           # CloudFront + 路径白名单 Function
 │   ├── cognito/       # 用户池与 App Client
 │   ├── apigw/         # HTTP API（API/Stage/JWT/CORS，路由归 backend）
@@ -22,39 +23,54 @@ cloudjian_infra/
 │   ├── scheduler/     # EventBridge Scheduler
 │   └── observability/ # 告警、Budgets、成本标签
 ├── scripts/
-│   ├── bootstrap_state.sh   # 状态桶一次性创建（唯一手工建桶入口）
-│   └── verify_static.sh     # 静态校验（账户ID/Lambda/VPC/prefix）
-└── .github/workflows/       # 流水线
+│   ├── bootstrap_state.sh          # 状态桶一次性创建（唯一手工建桶入口）
+│   ├── verify_*_structure.sh       # PR / CI 结构校验
+│   ├── verify_*_live.sh            # apply 后线上实测校验
+│   ├── plan_summary.py             # plan 摘要（只含资源计数）
+│   └── ...
+├── terraform.tfvars.example        # 本地 tfvars 模板（terraform.tfvars 已 gitignore）
+└── .github/workflows/              # ci / deploy / release / drift / state-backup
 ```
 
 infra 文档与共同文档不在本仓库内，位于私有仓 [cloudjian_docs](https://github.com/tengsihai/cloudjian_docs)（[infra](https://github.com/tengsihai/cloudjian_docs/blob/main/infra/README.md)、[共同文档](https://github.com/tengsihai/cloudjian_docs/tree/main/共同文档)）。
 
-## 首次搭建
+## 首次搭建（新账户 / 重建）
 
 ```bash
-# 1. 状态桶 bootstrap（幂等）
+# 1. 状态桶 bootstrap（幂等；唯一本地写 AWS 操作）
 ./scripts/bootstrap_state.sh
 
 # 2. 初始化 + workspace
 terraform init
-terraform workspace new tokyo   # 已存在则跳过
+terraform workspace select tokyo || terraform workspace new tokyo
 
 # 3. 静态校验
 ./scripts/verify_static.sh
+./scripts/verify_apigw_shell.sh
 
-# 4. 计划
+# 4. 计划（只读）→ 提 PR → 合并 release 由流水线 apply
+cp terraform.tfvars.example terraform.tfvars   # 可选：填 budget_alert_emails 等
 terraform plan
 ```
 
+GitHub 侧前置：
+
+- Environment `release` + Variable `AWS_TERRAFORM_ROLE_ARN`（`arn:aws:iam::<account-id>:role/cloudjian-gha-terraform-role`）；
+- 分支保护：`release` / `main` 必须 PR + CI 全绿 + **Include administrators**；
+- `terraform.tfvars` 中 `budget_alert_emails` 用于预警/预算邮件订阅，留空则只建预算/告警资源不订阅；
+- `storage_mode` 默认 `ddb`；后端当前已固定读写 DynamoDB 元数据 + S3 对象，该变量与 `/cloudjian/storage-mode` 参数暂保留待后续清理。
+
+**本地只允许 `init` / `workspace` / `plan` / `verify_*`（只读）**；线上资源——包括第一次 apply——只能由 `deploy.yml` 在合入 `release` 后执行。
+
 ## 五条硬性约束（违反任一 = 阻断合入）
 
-1. 不建 `$default` 路由（OPTIONS 会被拦成 401，CORS 全废）——**backend CI** 校验；
-2. `GET /public/notes/{public_token}`（N8）单独 NONE，不挂 JWT——**backend CI** 校验；
-3. 生命周期只用标签 `cj:retention=30d/1d`，不用前缀（`prefix` 字面匹配，命中 0 个不报错）；
-4. CDN 白名单只放 `/web/*` 与 `users/*/assets/public/*`，私有路径 403 终态；
-5. TF 不得出现 `aws_lambda_function` / `aws_lambda_layer_version`（含 `aws_lambda_permission`——add-permission 归 backend）。
+1. 不建 `$default` 路由（OPTIONS 会被拦成 401，CORS 全废）——`verify_apigw_shell.sh` 保证 infra 不建路由，路由面由 `verify_routes_live.sh` 校验；
+2. `GET /public/notes/{public_token}`（N8）单独 `NONE`，不挂 JWT——`verify_routes_live.sh` + backend 路由表校验；
+3. 生命周期只用标签 `cj:retention=30d/1d`，不用前缀（`prefix` 字面匹配，命中 0 个不报错）——`verify_static.sh` + `verify_lifecycle_structure.sh` 校验；
+4. CDN 白名单只放 `/web/*` 与 `users/*/assets/public/*`，私有路径 403 终态——`verify_cdn_matrix.sh` 校验；
+5. TF 不得出现 `aws_lambda_function` / `aws_lambda_layer_version`（含 `aws_lambda_permission`——add-permission 归 backend）——`verify_static.sh` 校验。
 
-静态校验：`./scripts/verify_static.sh` + `./scripts/verify_apigw_shell.sh`（infra 不建路由/集成、不枚举函数名）；硬性约束 1/2 的路由面校验归 backend CI。
+静态校验：`./scripts/verify_static.sh` + `./scripts/verify_apigw_shell.sh`（infra 不建路由/集成、不枚举函数名）。`verify_routes_live.sh` 的期望清单与 `cloudjian_backend/routes.json` 对齐（51 条路由：50 条 JWT + N8）。
 
 ## SSM 参数变更触发清单
 
@@ -67,20 +83,20 @@ terraform plan
 | `api-url` | frontend |
 | `user-pool-id` / `client-id` | frontend、backend |
 | `bucket` | backend、frontend |
-| `lambda-exec-role-arn` / `api-id` | backend |
+| `artifacts-bucket` | backend（SAM 制品桶） |
+| `lambda-exec-role-arn` / `api-id` / `jwt-authorizer-id` / `maintenance-role-arn` | backend |
 | `dynamodb-notes-table` / `dynamodb-dirs-table` / `dynamodb-shares-table` / `dynamodb-jobs-table` / `dynamodb-users-table` | backend（注入 Lambda 环境变量） |
-| `storage-mode` | backend（`s3` / `dual` / `ddb` 切换，改完重发布） |
+| `storage-mode` | 后端当前不读取（元数据固定走 DynamoDB，正文/对象在 S3）；参数仅保留待后续清理 |
 | 其它 | 先查 [05-SSM参数总线](https://github.com/tengsihai/cloudjian_docs/blob/main/infra/05-SSM参数总线.md) §1 的「读取方」列 |
 
-前后端 CI **第一步**校验所需参数存在，缺失即失败并提示「请先执行 infra 流水线」。
+前后端 CI **第一步**校验所需参数存在，缺失即失败并提示「请先执行 infra 流水线」——所以 **infra 先行**。
 
 ## 演练栈隔离
 
-破坏性变更（生命周期/桶策略）先在演练栈造数验证：
+破坏性变更（生命周期/桶策略/CDN 白名单）先在演练栈造数验证：
 
 - 资源前缀 `cloudjian-drill-*`，SSM 前缀 `/cloudjian-drill/*`
 - **禁止**沿用 `cloudjian-*`：销毁 drill 栈会误删线上参数
-
 
 ## 调度与告警
 
@@ -95,9 +111,7 @@ terraform plan
 目标 ARN 固定 `...:function:cloudjian-maintenance-api:live`（可推导字符串，**不校验函数存在**）。
 弹性窗口 60 分钟；retry 2 次 / 1h。
 
-**函数未就绪窗口**：backend 首次发布前调度直调会失败（可读错误，不反复告警轰炸——
-所有告警 `treat_missing_data=notBreaching`）；**首发布 maintenance 后转绿**。
-发布失败依赖 backend CI 打点 `CloudJian/PublishFailed`（未打点前告警不触发）。
+**函数未就绪窗口**：backend 首次发布前调度直调会失败（可读错误，不反复告警轰炸——所有告警 `treat_missing_data=notBreaching`）；**backend 首次发布 maintenance 后转绿**。发布失败依赖 backend CI 打点 `CloudJian/PublishFailed`（未打点前告警不触发）。
 
 ### 告警与预算基线
 
@@ -109,7 +123,6 @@ terraform plan
 - Cost Allocation Tags：默认激活 `Project` / `Environment` / `ManagedBy`；`Component` 等首批资源打标后约 24 小时（账单里出现该键）再加入 `cost_allocation_tag_keys`
 
 实测：`./scripts/verify_observability_live.sh`（apply 后）
-
 
 ## 流水线
 
@@ -126,7 +139,7 @@ terraform plan
 - **凡带 AWS 凭证的 job 必须 `environment: release`**（OIDC sub 口径）；纯 lint 不声明。
 - 禁 `pull_request_target`；全部 `uses:` 按 **40 位 commit SHA** 锁。
 - 仓库需配置 GitHub Environment `release` + Variable `AWS_TERRAFORM_ROLE_ARN`
-  （`arn:aws:iam::<acct>:role/cloudjian-gha-terraform-role`）。
+  （`arn:aws:iam::<account-id>:role/cloudjian-gha-terraform-role`）。
 - 本地复跑：`bash scripts/verify_ci_structure.sh`；plan 摘要：`python scripts/plan_summary.py plan.json`。
 
 ## 分支与发布
@@ -137,6 +150,19 @@ terraform plan
 - **线上资源只由 `deploy.yml` apply（含第一次）**：本地可 `init` / `plan` / `verify_*`，不可 `apply` / `import` / 控制台改；唯一例外是 `scripts/bootstrap_state.sh`（只建状态桶）
 - 所有带 AWS 凭证的 job 必须声明 `environment: release`（OIDC sub 口径）
 - 分支保护：release/main 必须 PR + CI 全绿 + **Include administrators**
+
+## 上线顺序与验收
+
+1. **infra 发布到 `release`**：apply 成功 → SSM 参数就绪（前后端流水线依赖）。
+2. **backend 发布到 `release`**：创建函数 / `live` 别名 / 路由 / 日志组，三条 Schedule 转绿。
+3. **frontend 发布到 `release`**：S3 `web/` 同步、CDN 失效、根路径探测通过。
+4. 按 `cloudjian_docs/infra/08-运维手册与验收清单.md` §3 逐项确认；常用本地复核脚本：
+   - `./scripts/verify_static.sh`、`./scripts/verify_apigw_shell.sh`
+   - `./scripts/verify_ssm_live.sh`、`./scripts/verify_bucket_policy.sh`
+   - `./scripts/verify_lifecycle_live.sh`、`./scripts/verify_cdn_matrix.sh`
+   - `./scripts/verify_observability_live.sh`
+   - `./scripts/verify_routes_live.sh`（期望清单对齐 `cloudjian_backend/routes.json` 的 51 条路由）
+5. 确认 SNS 订阅确认邮件已点击、`budget_alert_emails` 收件人正确（否则告警/预算邮件收不到）。
 
 ## 文档
 
