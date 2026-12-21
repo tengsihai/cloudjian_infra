@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 结构校验：生命周期必须是「标签过滤」，禁止 prefix 字面匹配。
-# 造数命中（get-object-tagging / list-objects-v2）在 apply 后由
-# scripts/verify_lifecycle_live.sh 执行（需要 AWS 凭证）。
+# 线上只读核对（get-bucket-lifecycle-configuration 对比规则 + 已有对象
+# get-object-tagging 抽样）在 apply 后由 scripts/verify_lifecycle_live.sh 执行（需要 AWS 凭证）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
