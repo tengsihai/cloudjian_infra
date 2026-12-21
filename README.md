@@ -68,7 +68,7 @@ GitHub 侧前置：
 2. `GET /public/notes/{public_token}`（N8）单独 `NONE`，不挂 JWT——`verify_routes_live.sh` + backend 路由表校验；
 3. 生命周期只用标签 `cj:retention=30d/1d`，不用前缀（`prefix` 字面匹配，命中 0 个不报错）——`verify_static.sh` + `verify_lifecycle_structure.sh` 校验；
 4. CDN 白名单只放 `/web/*` 与 `users/*/assets/public/*`，私有路径 403 终态——`verify_cdn_matrix.sh` 校验；
-5. TF 不得出现 `aws_lambda_function` / `aws_lambda_layer_version`（含 `aws_lambda_permission`——add-permission 归 backend）——`verify_static.sh` 校验。
+5. TF 不得出现 `aws_lambda_function` / `aws_lambda_layer_version` / `aws_lambda_alias`（含 `aws_lambda_permission`——add-permission 归 backend）——`verify_static.sh` 校验。
 
 静态校验：`./scripts/verify_static.sh` + `./scripts/verify_apigw_shell.sh`（infra 不建路由/集成、不枚举函数名）。`verify_routes_live.sh` 的期望清单与 `cloudjian_backend/routes.json` 对齐（51 条路由：50 条 JWT + N8）。
 
