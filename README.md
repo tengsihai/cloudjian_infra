@@ -159,7 +159,7 @@ GitHub 侧前置：
 4. 按 `cloudjian_docs/infra/08-运维手册与验收清单.md` §3 逐项确认；常用本地复核脚本：
    - `./scripts/verify_static.sh`、`./scripts/verify_apigw_shell.sh`
    - `./scripts/verify_ssm_live.sh`、`./scripts/verify_bucket_policy.sh`
-   - `./scripts/verify_lifecycle_live.sh`、`./scripts/verify_cdn_matrix.sh`
+   - `./scripts/verify_lifecycle_live.sh`（只读：规则对比 + 对象标签抽样）、`./scripts/verify_cdn_matrix.sh`
    - `./scripts/verify_observability_live.sh`
    - `./scripts/verify_routes_live.sh`（期望清单对齐 `cloudjian_backend/routes.json` 的 51 条路由；deploy 流水线使用 `--allow-empty`，首次 infra apply 空路由跳过、注册后失败即阻断）
 5. 确认 SNS 订阅确认邮件已点击、`budget_alert_emails` 收件人正确（否则告警/预算邮件收不到）。
