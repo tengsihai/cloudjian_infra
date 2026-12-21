@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 静态校验：可本地复跑，不依赖控制台。
 #  账户 ID 不得出现在 TF 字面量（12 位数字）
-#  硬性约束 5 Terraform 中不得出现 aws_lambda_function / aws_lambda_layer_version
+#  硬性约束 5 Terraform 中不得出现 aws_lambda_function / aws_lambda_layer_version / aws_lambda_alias
 #  硬性约束 3 生命周期不得使用 prefix 通配（字面匹配陷阱）
 #  不得出现任何 VPC/子网/NAT 资源（network 为空模块）
 set -euo pipefail
