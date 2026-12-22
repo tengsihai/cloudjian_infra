@@ -782,8 +782,9 @@ resource "aws_iam_role_policy" "scheduler" {
 # ————————————————————————————— 维护函数角色 —————————————————————————————
 # docs/backend/功能设计/45-维护任务 §6：只接受 EventBridge 触发，执行角色不授予
 # 写笔记与写图片的权限。所以 maintenance 单列角色：只读网关/Lambda 元数据，
-# 只写 users/*/search/ 与 public_index/ 下的段合并产物；DynamoDB 按表最小权限
-# （见 maintenance_dynamodb）。共享收件箱已由 shares.ByGrantee 直接查询，不写 _share_inbox。
+# 只写 users/*/search/ 与 public_index/ 下的段合并产物、publinks/_by_note/ 反查索引、
+# maintenance/index_check_cursor.json 游标；DynamoDB 按表最小权限（见 maintenance_dynamodb）。
+# 共享收件箱已由 shares.ByGrantee 直接查询，不写 _share_inbox。
 
 resource "aws_iam_role" "maintenance" {
   name = "${var.project}-maintenance-role"
@@ -836,11 +837,17 @@ resource "aws_iam_role_policy" "maintenance" {
         Resource = "arn:${local.partition}:lambda:${var.region}:${local.account_id}:layer:${var.project}-*"
       },
       {
-        # daily_reconcile 读 shares/ 与注册表；daily_index_check 只读抽查（含 public_index 与 assets/_refs.msgpack）
+        # daily_reconcile 读 shares/ 与注册表、对账 publinks 真源；daily_index_check 只读抽查
+        # （含 public_index、assets/_refs.msgpack）并读取持久化游标
         Sid      = "ReadUserData"
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
-        Resource = ["${var.data_bucket_arn}/users/*", "${var.data_bucket_arn}/public_index/*"]
+        Resource = [
+          "${var.data_bucket_arn}/users/*",
+          "${var.data_bucket_arn}/public_index/*",
+          "${var.data_bucket_arn}/publinks/*",
+          "${var.data_bucket_arn}/maintenance/index_check_cursor.json",
+        ]
       },
       {
         # 有 List 才拿得到 404 与目录枚举
@@ -850,7 +857,7 @@ resource "aws_iam_role_policy" "maintenance" {
         Resource = var.data_bucket_arn
         Condition = {
           StringLike = {
-            "s3:prefix" = ["users/", "users/*", "public_index/", "public_index/*"]
+            "s3:prefix" = ["users/", "users/*", "public_index/", "public_index/*", "publinks/", "publinks/*"]
           }
         }
       },
@@ -861,6 +868,21 @@ resource "aws_iam_role_policy" "maintenance" {
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:DeleteObject"]
         Resource = ["${var.data_bucket_arn}/users/*/search/*", "${var.data_bucket_arn}/public_index/*"]
+      },
+      {
+        # daily_reconcile 回填/修复按笔记反查索引并清理陈旧指针；仅限 _by_note/ 前缀。
+        # PutObjectTagging：指针写侧打 cj:retention=30d 标签（与在线激活路径一致）。
+        Sid      = "WritePublishByNoteIndex"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:PutObjectTagging", "s3:DeleteObject"]
+        Resource = ["${var.data_bucket_arn}/publinks/_by_note/*"]
+      },
+      {
+        # daily_index_check 持久化跨轮抽样游标（仅此单对象）。
+        Sid      = "WriteMaintenanceCursor"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject"]
+        Resource = ["${var.data_bucket_arn}/maintenance/index_check_cursor.json"]
       },
       {
         # daily_reconcile：把回收站超过 14 天的笔记交给 purge_notes 任务删除

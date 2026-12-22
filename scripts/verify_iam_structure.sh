@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 结构校验：三角色 sub 精确匹配、terraform 角色无 lambda:*、
 # PassRole 限定、lambda-role 不含 deploy/*、scheduler 仅 maintenance:live、
-# maintenance 写动作只到 users/*/search/ 与 public_index/（不写旧收件箱、正文、图片）。
+# maintenance 写动作只到 users/*/search/、public_index/、publinks/_by_note/ 与
+# maintenance/index_check_cursor.json（不写旧收件箱、正文、图片）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -182,7 +183,8 @@ else
   err "缺少 LambdaSelfInvoke（异步任务靠自调用续跑）"
 fi
 
-# 12) maintenance 角色：写动作只到 users/*/search/ 与 public_index/，正文/图片不可写；旧收件箱权限已移除
+# 12) maintenance 角色：写动作只到 users/*/search/、public_index/、publinks/_by_note/ 与
+#     maintenance/index_check_cursor.json；正文/图片不可写；旧收件箱权限已移除
 if grep -q 'users/_share_inbox' "$TF"; then
   err "maintenance 仍授予旧收件箱 _share_inbox 权限（共享关系由 shares.ByGrantee 查询）"
 else
@@ -200,26 +202,56 @@ if not m:
 allowed = {
     "${var.data_bucket_arn}/users/*/search/*",
     "${var.data_bucket_arn}/public_index/*",
+    "${var.data_bucket_arn}/publinks/_by_note/*",
+    "${var.data_bucket_arn}/maintenance/index_check_cursor.json",
 }
 writes = {"s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"}
 bad = []
 seen = set()
+seen_resources = set()
 for stmt in re.split(r'\n\s*Sid\s*=\s*"', m.group(0))[1:]:
     actions = set(re.findall(r'"(s3:[A-Za-z]+)"', stmt)) & writes
     if not actions:
         continue
     seen |= actions
     for res in re.findall(r'"(\$\{var\.data_bucket_arn\}[^"]*)"', stmt):
+        seen_resources.add(res)
         if res not in allowed:
             bad.append(res)
 if bad:
     print("FAIL: maintenance 写动作越界:", sorted(set(bad)), file=sys.stderr)
     sys.exit(1)
+tagged = False
+for stmt in re.split(r'\n\s*Sid\s*=\s*"', m.group(0))[1:]:
+    if 'publinks/_by_note/*' in stmt and '"s3:PutObjectTagging"' in stmt:
+        tagged = True
+if not tagged:
+    print("FAIL: maintenance 写 _by_note 指针缺 s3:PutObjectTagging（打标写入会 AccessDenied）", file=sys.stderr)
+    sys.exit(1)
 if not {"s3:PutObject", "s3:DeleteObject"} <= seen:
     print("FAIL: maintenance 写动作不全（段合并需 Put + Delete）", file=sys.stderr)
     sys.exit(1)
-print("  ok: maintenance 写动作仅 users/*/search/* 与 public_index/*")
+if allowed - seen_resources:
+    print("FAIL: maintenance 写动作缺资源:", sorted(allowed - seen_resources), file=sys.stderr)
+    sys.exit(1)
+print("  ok: maintenance 写动作仅 users/*/search/*、public_index/*、publinks/_by_note/* 与游标")
 PY
+
+# 12a) maintenance 读/列举范围：对账需要 publinks 只读 + 游标读取
+for res in '${var.data_bucket_arn}/publinks/*' '${var.data_bucket_arn}/maintenance/index_check_cursor.json'; do
+  if block maintenance | grep -qF "\"$res\""; then
+    ok "maintenance 读 ${res#\${var.data_bucket_arn\}/}"
+  else
+    err "maintenance 缺读权限 $res"
+  fi
+done
+for prefix in 'publinks/' 'publinks/*'; do
+  if block maintenance | grep -qF "\"$prefix\""; then
+    ok "maintenance ListBucket 含 ${prefix}"
+  else
+    err "maintenance ListBucket 缺 ${prefix}"
+  fi
+done
 
 # 12b) maintenance DynamoDB 按表最小权限：不得回退为绑定全部表的 MetadataTables 策略
 if block maintenance_dynamodb | grep -q 'Sid *= *"MetadataTables"'; then

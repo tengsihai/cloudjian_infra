@@ -186,6 +186,32 @@ resource "aws_cloudwatch_metric_alarm" "auth_state_failed" {
   }
 }
 
+# ————————————————————————————— S3 桶配置错误（高优先级） —————————————————————————————
+# backend S3 封装遇到 NoSuchBucket 抛 S3ConfigError（不再当作对象缺失/404），
+# API dispatch / 任务 / 维护 / PDF 渲染日志内嵌 EMF S3ConfigError=1。
+
+resource "aws_cloudwatch_metric_alarm" "s3_config_error" {
+  alarm_name          = "${var.project}-s3-config-error"
+  alarm_description   = "S3 桶缺失配置错误（S3ConfigError>0）；NoSuchBucket 不再当作 404，需立即核对桶名/桶策略/环境变量"
+  namespace           = var.project
+  metric_name         = "S3ConfigError"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "S3_CONFIG_ERROR"
+  }
+}
+
 # ————————————————————————————— 发布失败 —————————————————————————————
 # backend 部署工作流失败 job 打点（namespace var.project / PublishFailed）；
 # 函数未发布前 notBreaching，不轰炸（8.4）。
