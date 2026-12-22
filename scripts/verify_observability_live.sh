@@ -103,6 +103,7 @@ for a in (
     f"{project}-note-conflict-412",
     f"{project}-job-running",
     f"{project}-share-revoked",
+    f"{project}-auth-state-failed",
     f"{project}-publish-failed",
 ):
     if a in anames:
@@ -115,6 +116,7 @@ for a, metric in (
     (f"{project}-note-conflict-412", "NoteConflict412"),
     (f"{project}-job-running", "JobRunning"),
     (f"{project}-share-revoked", "ShareRevoked"),
+    (f"{project}-auth-state-failed", "AuthStateFailed"),
     (f"{project}-publish-failed", "PublishFailed"),
 ):
     item = by_alarm.get(a)

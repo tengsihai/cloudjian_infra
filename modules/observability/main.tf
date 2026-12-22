@@ -160,6 +160,32 @@ resource "aws_cloudwatch_metric_alarm" "share_revoked" {
   }
 }
 
+# ————————————————————————————— 授权状态转换失败（高优先级） —————————————————————————————
+# backend 改密/重置密码/管理员修改用户在暂存、Cognito 结果不明或完成/补偿失败时
+# 通过 common.attach_metric 在访问日志内嵌 EMF AuthStateFailed=1；账号按失败关闭保持拒绝。
+
+resource "aws_cloudwatch_metric_alarm" "auth_state_failed" {
+  alarm_name          = "${var.project}-auth-state-failed"
+  alarm_description   = "授权状态转换失败或结果不明（AuthStateFailed>0）；账号按失败关闭保持拒绝，需管理员重置密码或重试用户修改恢复"
+  namespace           = var.project
+  metric_name         = "AuthStateFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "AUTH_STATE_FAILED"
+  }
+}
+
 # ————————————————————————————— 发布失败 —————————————————————————————
 # backend 部署工作流失败 job 打点（namespace var.project / PublishFailed）；
 # 函数未发布前 notBreaching，不轰炸（8.4）。
