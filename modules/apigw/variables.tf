@@ -23,6 +23,6 @@ variable "cognito_client_id" {
 }
 
 variable "access_log_group_arn" {
-  description = "Stage 访问日志组（cloudjian-api-access，30 天）"
+  description = "Stage 访问日志组（<project>-api-access，30 天）"
   type        = string
 }

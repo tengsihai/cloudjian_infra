@@ -32,9 +32,9 @@ locals {
     "repo:tengsihai@*/cloudjian_infra@*:environment:release",
   ]
 
-  # 函数清单归 backend；infra 只保留固定别名与 maintenance 名
+  # 函数清单归 backend；infra 只保留固定别名与 maintenance 名（随 project）
   lambda_alias         = "live"
-  maintenance_function = "cloudjian-maintenance-api"
+  maintenance_function = "${var.project}-maintenance-api"
 }
 
 # ————————————————————————————— OIDC 提供方 —————————————————————————————
@@ -419,10 +419,7 @@ resource "aws_iam_role_policy" "gha_terraform" {
         }
       },
       {
-        # 数据桶 + 状态桶 + 待销毁的日志桶（ARN 显式列举）
-        # 日志桶已从 storage 删除，但线上可能仍有该桶待 destroy：
-        # 按名收窄列入 ManageBuckets，否则删 lifecycle 时 403；
-        # 桶不存在时该 ARN 无副作用。
+        # 数据桶 + 状态桶（ARN 显式列举）
         # 注：DeleteBucketLifecycle 实际校验的是 s3:PutLifecycleConfiguration
         # （不是 PutBucketLifecycleConfiguration），两者都要。
         Sid    = "ManageBuckets"
@@ -439,7 +436,7 @@ resource "aws_iam_role_policy" "gha_terraform" {
           "s3:PutBucketOwnershipControls", "s3:GetBucketTagging", "s3:PutBucketTagging",
           "s3:GetLifecycleConfiguration", "s3:ListAllMyBuckets",
           "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket",
-          "s3:GetObjectVersion", "s3:DeleteObjectVersion",
+          "s3:GetObjectVersion", "s3:DeleteObjectVersion", "s3:GetObjectTagging",
           "s3:PutObjectAcl", "s3:GetObjectAcl",
           "s3:PutBucketAcl", "s3:GetBucketAcl",
           # 刷新（plan）时 terraform 会逐个读桶属性：网站配置、请求付款、加速、
@@ -459,9 +456,6 @@ resource "aws_iam_role_policy" "gha_terraform" {
           # 「策略等桶、桶等策略」的循环；命名由 storage 模块固定。
           "arn:${local.partition}:s3:::${var.project}-artifacts-tokyo",
           "arn:${local.partition}:s3:::${var.project}-artifacts-tokyo/*",
-          # 残留日志桶：仅用于 CI destroy（storage 已不管理该桶）
-          "arn:${local.partition}:s3:::${var.project}-s3-logs-tokyo",
-          "arn:${local.partition}:s3:::${var.project}-s3-logs-tokyo/*",
         ]
       },
       {

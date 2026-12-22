@@ -8,10 +8,12 @@
 #   ./scripts/verify_lifecycle_live.sh
 #   BUCKET=cloudjian-data-tokyo SAMPLE_SIZE=10 ./scripts/verify_lifecycle_live.sh
 #   SAMPLE_PREFIX=users/<uuid>/trash/ ./scripts/verify_lifecycle_live.sh
+#   CJ_SSM_PATH=/cloudjian-drill/ ./scripts/verify_lifecycle_live.sh   # 演练栈
 set -euo pipefail
 
 REGION="${AWS_REGION:-ap-northeast-1}"
-BUCKET="${BUCKET:-cloudjian-data-tokyo}"
+SSM_PREFIX="${CJ_SSM_PATH:-/cloudjian/}"
+[[ "$SSM_PREFIX" == */ ]] || SSM_PREFIX="${SSM_PREFIX}/"
 SAMPLE_SIZE="${SAMPLE_SIZE:-10}"
 SAMPLE_PREFIX="${SAMPLE_PREFIX:-}"
 FAIL=0
@@ -23,6 +25,14 @@ need() { command -v "$1" >/dev/null || { echo "missing tool: $1" >&2; exit 1; };
 need aws
 need python3 || need python
 PYBIN="$(command -v python3 || command -v python)"
+
+if [[ -z "${BUCKET:-}" ]]; then
+  if ! BUCKET=$(aws ssm get-parameter --name "${SSM_PREFIX}bucket" --region "$REGION" \
+       --query Parameter.Value --output text 2>/dev/null) || [[ -z "$BUCKET" ]]; then
+    echo "FAIL: 未设置 BUCKET，且无法读取 ${SSM_PREFIX}bucket" >&2
+    exit 1
+  fi
+fi
 
 echo "==> lifecycle live check (read-only) on s3://$BUCKET"
 
