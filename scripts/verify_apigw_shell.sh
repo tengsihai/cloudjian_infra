@@ -67,6 +67,15 @@ else
   ok "无 aws_lambda_*"
 fi
 
+# 8) Stage 默认路由限流（网关全局兜底，与文档 02 §1 的 burst 100 / rate 50 对齐）
+STAGE_BLOCK=$(awk '/resource "aws_apigatewayv2_stage"/,/^}/' "$TF")
+if grep -qE 'throttling_burst_limit[[:space:]]*=[[:space:]]*100\b' <<< "$STAGE_BLOCK" \
+  && grep -qE 'throttling_rate_limit[[:space:]]*=[[:space:]]*50\b' <<< "$STAGE_BLOCK"; then
+  ok "Stage 默认路由限流 burst=100 / rate=50"
+else
+  err "Stage 默认路由限流不是 burst=100 / rate=50"
+fi
+
 if [[ "$FAIL" -ne 0 ]]; then
   echo "verify_apigw_shell: FAILED" >&2
   exit 1
