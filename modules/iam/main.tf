@@ -839,9 +839,9 @@ resource "aws_iam_role_policy" "maintenance" {
       {
         # daily_reconcile 读 shares/ 与注册表、对账 publinks 真源；daily_index_check 只读抽查
         # （含 public_index、assets/_refs.msgpack）并读取持久化游标
-        Sid      = "ReadUserData"
-        Effect   = "Allow"
-        Action   = ["s3:GetObject"]
+        Sid    = "ReadUserData"
+        Effect = "Allow"
+        Action = ["s3:GetObject"]
         Resource = [
           "${var.data_bucket_arn}/users/*",
           "${var.data_bucket_arn}/public_index/*",
