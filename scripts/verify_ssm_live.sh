@@ -4,6 +4,7 @@
 # 用法：
 #   ./scripts/verify_ssm_live.sh
 #   SNAPSHOT=ssm.json ./scripts/verify_ssm_live.sh
+#   CJ_SSM_PATH=/cloudjian-drill/ ./scripts/verify_ssm_live.sh   # 演练栈
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,6 +13,7 @@ KEYS_FILE="$ROOT/scripts/ssm_keys.txt"
 
 REGION="${AWS_REGION:-ap-northeast-1}"
 PATH_PREFIX="${CJ_SSM_PATH:-/cloudjian/}"
+[[ "$PATH_PREFIX" == */ ]] || PATH_PREFIX="${PATH_PREFIX}/"
 
 echo "==> path=${PATH_PREFIX} region=${REGION}"
 
@@ -20,7 +22,7 @@ echo "==> path=${PATH_PREFIX} region=${REGION}"
 CROSS_FAIL=0
 cerr() { echo "FAIL: $*" >&2; CROSS_FAIL=1; }
 cok()  { echo "  ok: $*"; }
-pget() { aws ssm get-parameter --name "/cloudjian/$1" --region "$REGION" \
+pget() { aws ssm get-parameter --name "${PATH_PREFIX}$1" --region "$REGION" \
            --query Parameter.Value --output text 2>/dev/null || true; }
 
 BUCKET=$(pget bucket)
@@ -112,12 +114,13 @@ PARAMS_JSON=$(aws ssm get-parameters-by-path \
   --query 'Parameters[].{name:Name,type:Type,value:Value}' \
   --output json)
 
-python - "$PARAMS_JSON" "${SNAPSHOT:-}" "$KEYS_FILE" <<'PY'
+python - "$PARAMS_JSON" "${SNAPSHOT:-}" "$KEYS_FILE" "$PATH_PREFIX" <<'PY'
 import json, sys
 
 params = json.loads(sys.argv[1])
 snapshot_path = sys.argv[2] if len(sys.argv) > 2 else ""
 keys_path = sys.argv[3]
+prefix = sys.argv[4]
 
 fail = 0
 def ok(m): print("  ok:", m)
@@ -136,7 +139,7 @@ required_keys = [
 ]
 if len(required_keys) != 19:
     err(f"ssm_keys.txt 应有 19 个 key，实际 {len(required_keys)}")
-required = [f"/cloudjian/{k}" for k in required_keys]
+required = [f"{prefix}{k}" for k in required_keys]
 missing = [n for n in required if n not in by_name]
 if missing:
     err(f"缺参: {missing}（先跑 infra apply）")
@@ -144,7 +147,7 @@ else:
     ok(f"infra {len(required_keys)} 条齐全")
 
 # release/archive：infra 唯一写方，键应存在（值可被 main 流水线覆盖）
-arch = "/cloudjian/release/archive"
+arch = f"{prefix}release/archive"
 if arch in by_name:
     ok("release/archive 存在")
 else:
@@ -166,7 +169,7 @@ else:
 
 # 关键派生值形状
 def val(key):
-    return (by_name.get(f"/cloudjian/{key}") or {}).get("value", "")
+    return (by_name.get(f"{prefix}{key}") or {}).get("value", "")
 
 alias = val("lambda-alias")
 if alias != "live":
@@ -186,19 +189,22 @@ if region != "ap-northeast-1":
 else:
     ok("region=ap-northeast-1")
 
-# 前缀外不得出现（递归 path 已限 /cloudjian/，再校验无 drill 串）
-drill = [n for n in by_name if "drill" in n]
-if drill:
-    err(f"线上路径混入 drill 参数: {drill}")
+# 前缀外不得出现（递归 path 已限当前前缀；线上路径再校验无 drill 串）
+if "drill" in prefix:
+    ok(f"演练栈路径 {prefix}（跳过线上 drill 混入检查）")
 else:
-    ok("无 drill 前缀混入")
+    drill = [n for n in by_name if "drill" in n]
+    if drill:
+        err(f"线上路径混入 drill 参数: {drill}")
+    else:
+        ok("无 drill 前缀混入")
 
 # 快照交接物
 if snapshot_path:
     with open(snapshot_path, "w", encoding="utf-8") as f:
         json.dump(
             {
-                "path": "/cloudjian/",
+                "path": prefix,
                 "parameters": sorted(
                     [{"name": p["name"], "type": p["type"]} for p in params],
                     key=lambda x: x["name"],

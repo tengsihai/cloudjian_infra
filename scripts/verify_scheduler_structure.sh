@@ -12,20 +12,20 @@ ok()  { echo "  ok: $*"; }
 
 [[ -f "$TF" ]] || { err "缺少 $TF"; exit 1; }
 
-# 三条调度名
-for name in cloudjian-daily-reconcile cloudjian-weekly-contract cloudjian-daily-index-check; do
-  if grep -q "$name" "$TF"; then
-    ok "调度 ${name}"
+# 三条调度名（随 var.project）
+for name in daily-reconcile weekly-contract daily-index-check; do
+  if grep -q "\${var.project}-$name" "$TF"; then
+    ok "调度 \${var.project}-${name}"
   else
-    err "缺调度 ${name}"
+    err "缺调度 \${var.project}-${name}"
   fi
 done
 
 # 目标 ARN 可推导字符串，不建函数
-if grep -q 'function:cloudjian-maintenance-api:live' "$TF"; then
-  ok "目标 ARN → maintenance:live"
+if grep -q 'function:${var.project}-maintenance-api:live' "$TF"; then
+  ok "目标 ARN → \${var.project}-maintenance-api:live"
 else
-  err "目标 ARN 未指向 cloudjian-maintenance-api:live"
+  err "目标 ARN 未指向 \${var.project}-maintenance-api:live"
 fi
 if grep -qE 'resource\s+"aws_lambda_' "$TF" "$ROOT_SCHED" 2>/dev/null; then
   err "scheduler 模块出现 aws_lambda_*（硬性约束 5）"

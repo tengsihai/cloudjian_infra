@@ -61,19 +61,6 @@ jobs:
           role-to-assume: ${{ vars.AWS_TERRAFORM_ROLE_ARN }}
           aws-region: ap-northeast-1
 
-      # 一次性清理：日志桶已从 TF 配置移除，但 state 仍要 destroy；
-      # force_destroy=false 且桶非空会 BucketNotEmpty。先强删残留（幂等，桶不存在则跳过）。
-      # apply 转绿后可删本步。
-      - name: Purge retired logs bucket
-        run: |
-          B="cloudjian-s3-logs-tokyo"
-          if aws s3api head-bucket --bucket "$B" 2>/dev/null; then
-            echo "Purging retired bucket s3://$B"
-            aws s3 rb "s3://$B" --force
-          else
-            echo "Bucket s3://$B not present; skip"
-          fi
-
       - name: terraform init + workspace
         run: |
           terraform init -input=false
@@ -89,11 +76,13 @@ jobs:
           bash scripts/verify_ssm_structure.sh
           bash scripts/verify_observability_structure.sh
 
-      # apply 后可跑的 live 校验（SSM / 路由）。
+      # apply 后可跑的 live 校验（SSM / 观测 / 生命周期 / 路由）。
       # 路由由 backend 注册：首次 infra apply 尚无路由时 --allow-empty 跳过；注册后任何不一致都会阻断部署。
-      - name: Live gates (SSM + routes)
+      - name: Live gates (SSM + observability + lifecycle + routes)
         run: |
           bash scripts/verify_ssm_live.sh
+          bash scripts/verify_observability_live.sh
+          bash scripts/verify_lifecycle_live.sh
           bash scripts/verify_routes_live.sh --allow-empty
 
       # 变更涉及桶策略/分发行为 → 匿名穿透验证

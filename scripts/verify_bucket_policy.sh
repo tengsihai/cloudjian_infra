@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # 桶策略校验：两条 GetObject（web/公开图）+ 一条前缀受限 ListBucket（缺失对象回 404）；均带 SourceArn 条件。
 # 优先读 Terraform plan JSON / state；也支持拉取线上策略：
-#   ./scripts/verify_bucket_policy.sh              # 从 aws cli 拉线上
+#   ./scripts/verify_bucket_policy.sh              # 从 aws cli 拉线上（桶名读 SSM）
 #   ./scripts/verify_bucket_policy.sh plan.json    # 从 plan 拉
+#   CJ_SSM_PATH=/cloudjian-drill/ ./scripts/verify_bucket_policy.sh   # 演练栈
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUCKET="${BUCKET:-cloudjian-data-tokyo}"
+REGION="${AWS_REGION:-ap-northeast-1}"
+SSM_PREFIX="${CJ_SSM_PATH:-/cloudjian/}"
+[[ "$SSM_PREFIX" == */ ]] || SSM_PREFIX="${SSM_PREFIX}/"
 FAIL=0
 err() { echo "FAIL: $*" >&2; FAIL=1; }
 ok()  { echo "  ok: $*"; }
@@ -35,6 +38,13 @@ print(p or "")
 PY
 )
 else
+  if [[ -z "${BUCKET:-}" ]]; then
+    if ! BUCKET=$(aws ssm get-parameter --name "${SSM_PREFIX}bucket" --region "$REGION" \
+         --query Parameter.Value --output text 2>/dev/null) || [[ -z "$BUCKET" ]]; then
+      echo "FAIL: 未设置 BUCKET，且无法读取 ${SSM_PREFIX}bucket" >&2
+      exit 1
+    fi
+  fi
   POLICY_JSON=$(aws s3api get-bucket-policy --bucket "$BUCKET" --query Policy --output text)
 fi
 

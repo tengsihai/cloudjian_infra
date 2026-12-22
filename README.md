@@ -97,6 +97,8 @@ GitHub 侧前置：
 
 - 资源前缀 `cloudjian-drill-*`，SSM 前缀 `/cloudjian-drill/*`
 - **禁止**沿用 `cloudjian-*`：销毁 drill 栈会误删线上参数
+- live 脚本支持演练栈：`CJ_SSM_PATH=/cloudjian-drill/`（SSM 路径与生命周期桶名）、`CJ_PROJECT=cloudjian-drill`（调度/日志组/告警/预算/指标命名空间）、`BUCKET` / `CF_DOMAIN` 显式覆盖；默认指向线上
+- 调度名、目标函数名、访问日志组名均随 `var.project` 派生（线上默认 `cloudjian`）
 
 ## 调度与告警
 

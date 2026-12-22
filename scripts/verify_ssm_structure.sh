@@ -133,7 +133,7 @@ else
 fi
 
 # —— 7.5 jwt-authorizer-id 自动化消费者 ——
-if [[ -f "$ROUTES_LIVE" ]] && grep -q '/cloudjian/jwt-authorizer-id' "$ROUTES_LIVE"; then
+if [[ -f "$ROUTES_LIVE" ]] && grep -qE '(\$\{SSM_PREFIX\}|/cloudjian/)jwt-authorizer-id' "$ROUTES_LIVE"; then
   ok "路由校验读取 jwt-authorizer-id"
 else
   err "verify_routes_live.sh 未引用 jwt-authorizer-id"

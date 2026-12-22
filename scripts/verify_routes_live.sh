@@ -6,6 +6,7 @@
 #   ./scripts/verify_routes_live.sh            # 校验 + 打印快照
 #   SNAPSHOT=routes.json ./scripts/verify_routes_live.sh   # 另存 JSON
 #   ./scripts/verify_routes_live.sh --allow-empty           # 仅 infra deploy：API 尚无路由时跳过
+#   CJ_SSM_PATH=/cloudjian-drill/ ./scripts/verify_routes_live.sh   # 演练栈
 set -euo pipefail
 
 ALLOW_EMPTY=0
@@ -17,9 +18,11 @@ for arg in "$@"; do
 done
 
 REGION="${AWS_REGION:-ap-northeast-1}"
-AUTHORIZER_ID=$(aws ssm get-parameter --name /cloudjian/jwt-authorizer-id \
+SSM_PREFIX="${CJ_SSM_PATH:-/cloudjian/}"
+[[ "$SSM_PREFIX" == */ ]] || SSM_PREFIX="${SSM_PREFIX}/"
+AUTHORIZER_ID=$(aws ssm get-parameter --name "${SSM_PREFIX}jwt-authorizer-id" \
   --query 'Parameter.Value' --output text --region "$REGION")
-API_ID=$(aws ssm get-parameter --name /cloudjian/api-id \
+API_ID=$(aws ssm get-parameter --name "${SSM_PREFIX}api-id" \
   --query 'Parameter.Value' --output text --region "$REGION")
 
 echo "==> api=$API_ID authorizer=$AUTHORIZER_ID"

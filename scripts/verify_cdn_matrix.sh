@@ -4,12 +4,16 @@
 #
 # 用法：
 #   CF_DOMAIN=dxxx.cloudfront.net ./scripts/verify_cdn_matrix.sh
+#   CJ_SSM_PATH=/cloudjian-drill/ ./scripts/verify_cdn_matrix.sh   # 演练栈
 set -euo pipefail
+
+SSM_PREFIX="${CJ_SSM_PATH:-/cloudjian/}"
+[[ "$SSM_PREFIX" == */ ]] || SSM_PREFIX="${SSM_PREFIX}/"
 
 CF_DOMAIN="${CF_DOMAIN:-${1:-}}"
 if [[ -z "$CF_DOMAIN" ]]; then
   # 尝试从 SSM 读
-  CF_DOMAIN=$(aws ssm get-parameter --name /cloudjian/cdn-domain \
+  CF_DOMAIN=$(aws ssm get-parameter --name "${SSM_PREFIX}cdn-domain" \
     --query 'Parameter.Value' --output text 2>/dev/null || true)
 fi
 [[ -n "$CF_DOMAIN" ]] || { echo "CF_DOMAIN 未设置且 SSM 读取失败" >&2; exit 1; }

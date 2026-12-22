@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # 实测校验（apply 后）：调度、日志组保留、告警、预算、成本标签。
 #
-# 用法：./scripts/verify_observability_live.sh
+# 用法：
+#   ./scripts/verify_observability_live.sh
+#   CJ_PROJECT=cloudjian-drill ./scripts/verify_observability_live.sh   # 演练栈
 set -euo pipefail
 
 REGION="${AWS_REGION:-ap-northeast-1}"
 PROJECT="${CJ_PROJECT:-cloudjian}"
 
-echo "==> scheduler / logs / alarms / budget @ ${REGION}"
+echo "==> scheduler / logs / alarms / budget @ ${REGION} (project=${PROJECT})"
 
 GROUPS_JSON=$(aws scheduler list-schedule-groups --region "$REGION" --output json)
 SCHEDULES_JSON=$(aws scheduler list-schedules --region "$REGION" --output json)
@@ -23,7 +25,7 @@ BUDGET_JSON=$(aws budgets describe-budgets \
 TAGS_JSON=$(aws ce list-cost-allocation-tags --region us-east-1 --output json 2>/dev/null \
   || aws ce list-cost-allocation-tags --output json)
 
-python - "$GROUPS_JSON" "$SCHEDULES_JSON" "$ALARMS_JSON" "$LOGS_JSON" "$BUDGET_JSON" "$TAGS_JSON" <<'PY'
+python - "$GROUPS_JSON" "$SCHEDULES_JSON" "$ALARMS_JSON" "$LOGS_JSON" "$BUDGET_JSON" "$TAGS_JSON" "$PROJECT" <<'PY'
 import json, sys
 
 groups = json.loads(sys.argv[1])
@@ -32,6 +34,7 @@ alarms = json.loads(sys.argv[3])
 logs = json.loads(sys.argv[4])
 budgets = json.loads(sys.argv[5])
 tags = json.loads(sys.argv[6])
+project = sys.argv[7]
 
 fail = 0
 def ok(m): print("  ok:", m)
@@ -42,17 +45,18 @@ def err(m):
 
 # 调度组
 gnames = [g.get("Name") for g in groups.get("ScheduleGroups", [])]
-if any(n and n.startswith("cloudjian-") for n in gnames):
-    ok(f"调度组含 cloudjian-*: {gnames}")
+group_name = f"{project}-schedules"
+if group_name in gnames:
+    ok(f"调度组存在 {group_name}")
 else:
-    err(f"缺 cloudjian-* 调度组: {gnames}")
+    err(f"缺调度组 {group_name}: {gnames}")
 
 # 三条调度
 snames = {s.get("Name") for s in schedules.get("Schedules", [])}
 for name in (
-    "cloudjian-daily-reconcile",
-    "cloudjian-weekly-contract",
-    "cloudjian-daily-index-check",
+    f"{project}-daily-reconcile",
+    f"{project}-weekly-contract",
+    f"{project}-daily-index-check",
 ):
     if name in snames:
         ok(f"调度存在 {name}")
@@ -64,54 +68,54 @@ for name in (
 import subprocess, os
 region = os.environ.get("AWS_REGION", "ap-northeast-1")
 for name in sorted(snames):
-    if not name.startswith("cloudjian-"):
+    if not name.startswith(f"{project}-"):
         continue
     out = subprocess.check_output(
         ["aws", "scheduler", "get-schedule", "--name", name,
-         "--group-name", next(g for g in gnames if g and g.startswith("cloudjian-")),
+         "--group-name", group_name,
          "--region", region, "--output", "json"],
         text=True,
     )
     sch = json.loads(out)
     arn = sch.get("Target", {}).get("Arn", "")
-    if arn.endswith(":function:cloudjian-maintenance-api:live"):
-        ok(f"{name} → maintenance:live")
+    if arn.endswith(f":function:{project}-maintenance-api:live"):
+        ok(f"{name} → {project}-maintenance-api:live")
     else:
         err(f"{name} 目标 ARN={arn}")
 
 # 访问日志组 30 天（函数日志组由 backend 部署时设置）
 by_lg = {g.get("logGroupName"): g for g in logs.get("logGroups", [])}
-lg = by_lg.get("cloudjian-api-access")
+log_group = f"{project}-api-access"
+lg = by_lg.get(log_group)
 if not lg:
-    # apigw_logs 在 infra；名字固定
-    err("缺访问日志组 cloudjian-api-access")
+    # apigw_logs 在 infra；名字随 project
+    err(f"缺访问日志组 {log_group}")
 elif lg.get("retentionInDays") != 30:
-    err(f"cloudjian-api-access retention={lg.get('retentionInDays')} (want 30)")
+    err(f"{log_group} retention={lg.get('retentionInDays')} (want 30)")
 else:
-    ok("cloudjian-api-access retention=30")
+    ok(f"{log_group} retention=30")
 
 # 告警
 anames = {a["AlarmName"] for a in alarms.get("MetricAlarms", [])}
 for a in (
-    "cloudjian-api-5xx",
-    "cloudjian-cdn-5xx",
-    "cloudjian-note-conflict-412",
-    "cloudjian-job-running",
-    "cloudjian-share-revoked",
-    "cloudjian-publish-failed",
+    f"{project}-api-5xx",
+    f"{project}-cdn-5xx",
+    f"{project}-note-conflict-412",
+    f"{project}-job-running",
+    f"{project}-share-revoked",
+    f"{project}-publish-failed",
 ):
     if a in anames:
         ok(f"告警 {a}")
     else:
         err(f"缺告警 {a}")
-# 业务指标告警必须指向统一命名空间 cloudjian（var.project）与约定指标名
+# 业务指标告警必须指向统一命名空间 project（var.project）与约定指标名
 by_alarm = {a.get("AlarmName"): a for a in alarms.get("MetricAlarms", [])}
-project = os.environ.get("CJ_PROJECT", "cloudjian")
 for a, metric in (
-    ("cloudjian-note-conflict-412", "NoteConflict412"),
-    ("cloudjian-job-running", "JobRunning"),
-    ("cloudjian-share-revoked", "ShareRevoked"),
-    ("cloudjian-publish-failed", "PublishFailed"),
+    (f"{project}-note-conflict-412", "NoteConflict412"),
+    (f"{project}-job-running", "JobRunning"),
+    (f"{project}-share-revoked", "ShareRevoked"),
+    (f"{project}-publish-failed", "PublishFailed"),
 ):
     item = by_alarm.get(a)
     if not item:
@@ -122,9 +126,9 @@ for a, metric in (
         err(f"{a} 指向 {item.get('Namespace')}/{item.get('MetricName')}（应为 {project}/{metric}）")
 # 预算
 bl = budgets.get("Budgets", [])
-bj = next((b for b in bl if b.get("BudgetName") == "cloudjian"), None)
+bj = next((b for b in bl if b.get("BudgetName") == project), None)
 if not bj:
-    err("缺预算 cloudjian")
+    err(f"缺预算 {project}")
 else:
     amt = float(bj["BudgetLimit"]["Amount"])
     if amt != 5.0:

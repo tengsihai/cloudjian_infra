@@ -9,22 +9,22 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   partition  = data.aws_partition.current.partition
 
-  # 别名固定 live；函数名固定 cloudjian-maintenance-api
-  maintenance_alias_arn = "arn:${local.partition}:lambda:${var.region}:${local.account_id}:function:cloudjian-maintenance-api:live"
+  # 别名固定 live；函数名随 project（线上 cloudjian-maintenance-api）
+  maintenance_alias_arn = "arn:${local.partition}:lambda:${var.region}:${local.account_id}:function:${var.project}-maintenance-api:live"
 
-  # 三类调度：task 名由 backend maintenance 解释
+  # 三类调度：task 名由 backend maintenance 解释；调度名随 project，演练栈不碰线上
   schedules = {
-    cloudjian-daily-reconcile = {
+    "${var.project}-daily-reconcile" = {
       expr = "cron(0 1 * * ? *)" # 每日 01:00 JST 共享统计 + 过期回收站清理
       task = "daily_reconcile"
       desc = "共享关系统计 + 排队过期回收站清理任务"
     }
-    cloudjian-weekly-contract = {
+    "${var.project}-weekly-contract" = {
       expr = "cron(0 4 ? * MON *)" # 每周一 04:00 JST 契约校验
       task = "weekly_contract"
       desc = "函数版本/别名/Layer ARN 契约校验"
     }
-    cloudjian-daily-index-check = {
+    "${var.project}-daily-index-check" = {
       expr = "cron(0 3 * * ? *)" # 每日 03:00 JST 索引抽查 + 段合并
       task = "daily_index_check"
       desc = "索引抽查 + 搜索段合并（写派生索引）"
@@ -32,7 +32,7 @@ locals {
   }
 }
 
-# 调度组名必须匹配 IAM SourceArn 的 cloudjian-*（IAM 策略已收窄到该前缀）
+# 调度组名必须匹配 IAM SourceArn 的 ${var.project}-*（IAM 策略已收窄到该前缀）
 resource "aws_scheduler_schedule_group" "main" {
   name = "${var.project}-schedules"
 

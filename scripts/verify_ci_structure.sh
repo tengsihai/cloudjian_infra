@@ -149,6 +149,20 @@ else
   err "deploy 未使用 verify_routes_live.sh --allow-empty"
 fi
 
+# —— deploy 不写死桶名/不做一次性强删桶步骤；观测与生命周期 live 校验在流水线内 ——
+if grep -qE 'aws s3 rb|Purge retired logs bucket|cloudjian-s3-logs' "$WF/deploy.yml"; then
+  err "deploy 出现硬编码强删桶步骤（应通过 SSM/参数化并显式开关）"
+else
+  ok "deploy 无硬编码强删桶步骤"
+fi
+for live in verify_observability_live.sh verify_lifecycle_live.sh; do
+  if grep -q "scripts/${live}" "$WF/deploy.yml"; then
+    ok "deploy 执行 ${live}"
+  else
+    err "deploy 未执行 ${live}"
+  fi
+done
+
 # —— 9.8 状态备份月度 ——
 if grep -q '0 4 1 \* \*' "$WF/state-backup.yml"; then
   ok "state-backup 每月 1 日"
