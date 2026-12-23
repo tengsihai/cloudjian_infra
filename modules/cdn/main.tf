@@ -96,6 +96,9 @@ resource "aws_cloudfront_distribution" "cdn" {
     # CDN 静态资源用托管优化缓存；公开图单独 ordered 行为（见下）
     cache_policy_id = data.aws_cloudfront_cache_policy.caching_optimized.id
 
+    # 安全响应头（HSTS / nosniff / SAMEORIGIN / referrer / XSS）
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
     viewer_protocol_policy = "redirect-to-https"
     compress               = true
 
@@ -114,6 +117,9 @@ resource "aws_cloudfront_distribution" "cdn" {
     target_origin_id = "s3-data"
 
     cache_policy_id = aws_cloudfront_cache_policy.origin_header.id
+
+    # 公开图同样注入安全响应头（CORS 头由源站响应 / 缓存键里的 Origin 决定，不受影响）
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
 
     viewer_protocol_policy = "redirect-to-https"
     compress               = true
@@ -146,6 +152,44 @@ resource "aws_cloudfront_distribution" "cdn" {
 
   tags = {
     Component = "cdn"
+  }
+}
+
+# ————————————————————————————— 安全响应头 —————————————————————————————
+# 两条 behavior 共用同一安全头策略；不配 CSP：前端 index.html 有内联主题脚本，
+# 笔记正文允许嵌入 iframe / 外部媒体，严格 CSP 会误伤，留待后续按资源清单收紧。
+
+resource "aws_cloudfront_response_headers_policy" "security" {
+  name    = "${var.project}-security-headers"
+  comment = "Security response headers for web app and public assets"
+
+  security_headers_config {
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "SAMEORIGIN"
+      override     = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      preload                    = true
+      override                   = true
+    }
+
+    xss_protection {
+      mode_block = true
+      protection = true
+      override   = true
+    }
   }
 }
 

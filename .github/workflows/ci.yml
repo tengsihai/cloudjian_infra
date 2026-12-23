@@ -69,6 +69,7 @@ jobs:
           bash scripts/verify_static.sh
           bash scripts/verify_lifecycle_structure.sh
           bash scripts/verify_apigw_shell.sh
+          bash scripts/verify_cdn_structure.sh
           bash scripts/verify_iam_structure.sh
           bash scripts/verify_cognito_structure.sh
           bash scripts/verify_ssm_structure.sh

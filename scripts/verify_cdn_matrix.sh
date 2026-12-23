@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Function 白名单行为矩阵（发布后实测）。
-# 匿名请求校验：放行 200、私有 403、SPA rewrite 200、缺失静态 404。
+# 匿名请求校验：放行 200、私有 403、SPA rewrite 200、缺失静态 404、安全响应头。
 #
 # 用法：
 #   CF_DOMAIN=dxxx.cloudfront.net ./scripts/verify_cdn_matrix.sh
@@ -38,6 +38,33 @@ assert_status() {
   fi
 }
 
+# 安全响应头（CloudFront response headers policy）：按 behavior 各取一个 S3 源站响应校验
+# （避开 viewer-request Function 直接生成的 403 响应，CloudFront 不向其追加策略头）。
+assert_security_headers() {
+  local path="$1" label="$2"
+  local hdrs
+  hdrs=$(curl -sS -D - -o /dev/null --max-time 15 "${BASE}${path}" 2>/dev/null) || true
+  local wants=(
+    "strict-transport-security|max-age=31536000"
+    "x-content-type-options|nosniff"
+    "x-frame-options|SAMEORIGIN"
+    "referrer-policy|strict-origin-when-cross-origin"
+    "x-xss-protection|1; mode=block"
+  )
+  local entry name value
+  for entry in "${wants[@]}"; do
+    name="${entry%%|*}"
+    value="${entry#*|}"
+    if grep -qiE "^${name}:[[:space:]]*${value}" <<< "$hdrs"; then
+      echo "  ok  [header] ${name}  ($label)"
+      pass=$((pass+1))
+    else
+      echo "FAIL  [missing header ${name}] $label  ($path)" >&2
+      FAIL=1
+    fi
+  done
+}
+
 echo "==> CDN behavior matrix against ${BASE}"
 
 # 前端尚未发布时 /web/index.html 不存在，200 类用例无从验证 → 跳过并在结果里注明
@@ -70,6 +97,10 @@ assert_status "/${U}/search/shard-0.json.gz" 403 "search shard"
 
 # 带扩展名但不在白名单 → 403
 assert_status "/evil.png" 403 "unknown extension"
+
+# 安全响应头：默认 behavior（/web/* 源站 404 响应）与公开图 ordered behavior
+assert_security_headers "/web/missing.js" "default behavior"
+assert_security_headers "/users/00000000-0000-0000-0000-000000000000/assets/public/nope.png" "public asset behavior"
 
 echo "==> ${pass} passed, FAIL=${FAIL}"
 if [[ "$FAIL" -ne 0 ]]; then
