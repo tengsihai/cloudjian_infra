@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 结构校验：三角色 sub 精确匹配、terraform 角色无 lambda:*、
 # PassRole 限定、lambda-role 不含 deploy/*、scheduler 仅 maintenance:live、
-# maintenance 写动作只到 users/*/search/、public_index/、publinks/_by_note/ 与
+# maintenance 写动作只到 users/*/search/、public_index/、publinks/_by_note/、publinks/_owners/ 与
 # maintenance/index_check_cursor.json（不写旧收件箱、正文、图片）。
 set -euo pipefail
 
@@ -183,7 +183,7 @@ else
   err "缺少 LambdaSelfInvoke（异步任务靠自调用续跑）"
 fi
 
-# 12) maintenance 角色：写动作只到 users/*/search/、public_index/、publinks/_by_note/ 与
+# 12) maintenance 角色：写动作只到 users/*/search/、public_index/、publinks/_by_note/、publinks/_owners/ 与
 #     maintenance/index_check_cursor.json；正文/图片不可写；旧收件箱权限已移除
 if grep -q 'users/_share_inbox' "$TF"; then
   err "maintenance 仍授予旧收件箱 _share_inbox 权限（共享关系由 shares.ByGrantee 查询）"
@@ -203,6 +203,8 @@ allowed = {
     "${var.data_bucket_arn}/users/*/search/*",
     "${var.data_bucket_arn}/public_index/*",
     "${var.data_bucket_arn}/publinks/_by_note/*",
+    "${var.data_bucket_arn}/publinks/_owners/*",
+    "${var.data_bucket_arn}/publinks/_owners/generations/*",
     "${var.data_bucket_arn}/maintenance/index_check_cursor.json",
 }
 writes = {"s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"}
@@ -234,7 +236,7 @@ if not {"s3:PutObject", "s3:DeleteObject"} <= seen:
 if allowed - seen_resources:
     print("FAIL: maintenance 写动作缺资源:", sorted(allowed - seen_resources), file=sys.stderr)
     sys.exit(1)
-print("  ok: maintenance 写动作仅 users/*/search/*、public_index/*、publinks/_by_note/* 与游标")
+print("  ok: maintenance 写动作仅 users/*/search/*、public_index/*、publinks/_by_note/*、publinks/_owners/* 与游标")
 PY
 
 # 12a) maintenance 读/列举范围：对账需要 publinks 只读 + 游标读取
@@ -258,6 +260,12 @@ if block maintenance_dynamodb | grep -q 'Sid *= *"MetadataTables"'; then
   err "maintenance DynamoDB 策略仍绑定全部表（应按表最小权限）"
 else
   ok "maintenance DynamoDB 按表最小权限"
+fi
+USERS_DDB_BLOCK=$(awk '/Sid *= *"ReadUsersAndBackfillAccessLogs"/,/^      },/' "$TF")
+if grep -q '"dynamodb:Scan"' <<< "$USERS_DDB_BLOCK" && grep -q '"dynamodb:UpdateItem"' <<< "$USERS_DDB_BLOCK"; then
+  ok "maintenance users 表仅 Scan + UpdateItem（异步回填 access_logs 归属地）"
+else
+  err "maintenance users 表权限缺 Scan 或 UpdateItem"
 fi
 
 # 13) PDF 渲染函数角色：最小权限（只读 exports/*/tmp/*.html、写 exports/*/*.pdf + 打标、写自身日志组；

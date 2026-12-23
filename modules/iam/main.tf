@@ -838,7 +838,8 @@ resource "aws_iam_role_policy" "scheduler" {
 # docs/backend/功能设计/45-维护任务 §6：只接受 EventBridge 触发，执行角色不授予
 # 写笔记与写图片的权限。所以 maintenance 单列角色：只读网关/Lambda 元数据，
 # 只写 users/*/search/ 与 public_index/ 下的段合并产物、publinks/_by_note/ 反查索引、
-# maintenance/index_check_cursor.json 游标；DynamoDB 按表最小权限（见 maintenance_dynamodb）。
+# publinks/_owners/ 当前代际 owner 索引、maintenance/index_check_cursor.json 游标；
+# DynamoDB 按表最小权限（见 maintenance_dynamodb：users 仅 Scan + 条件 UpdateItem access_logs）。
 # 共享收件箱已由 shares.ByGrantee 直接查询，不写 _share_inbox。
 
 resource "aws_iam_role" "maintenance" {
@@ -933,6 +934,17 @@ resource "aws_iam_role_policy" "maintenance" {
         Resource = ["${var.data_bucket_arn}/publinks/_by_note/*"]
       },
       {
+        # daily_reconcile 按 publinks 真源重建当前代际 owner 索引（派生索引）；仅限 _owners/ 前缀。
+        # 无需打标：owner 索引不带 retention 标签。
+        Sid    = "WritePublishOwnerIndex"
+        Effect = "Allow"
+        Action = ["s3:PutObject"]
+        Resource = [
+          "${var.data_bucket_arn}/publinks/_owners/*",
+          "${var.data_bucket_arn}/publinks/_owners/generations/*",
+        ]
+      },
+      {
         # daily_index_check 持久化跨轮抽样游标（仅此单对象）。
         Sid      = "WriteMaintenanceCursor"
         Effect   = "Allow"
@@ -940,7 +952,7 @@ resource "aws_iam_role_policy" "maintenance" {
         Resource = ["${var.data_bucket_arn}/maintenance/index_check_cursor.json"]
       },
       {
-        # daily_reconcile：把回收站超过 14 天的笔记交给 purge_notes 任务删除
+        # daily_reconcile：回收站过期清理与卡住任务重新投递（reason=start/continue）
         Sid    = "InvokeJobsWorker"
         Effect = "Allow"
         Action = ["lambda:InvokeFunction"]
@@ -966,8 +978,8 @@ resource "aws_iam_role_policy" "maintenance" {
 }
 
 # 维护函数：按实际职责授予 DynamoDB 最小权限（见 docs/backend/共同设计/05-DynamoDB设计 §6.2 / 审计 M-19）。
-# notes 只读、users/shares 只读、shares/jobs 仅修 ttl、jobs 建清理任务与锁；
-# 不授予写入 notes/dirs、共享业务字段或图片的权限。
+# notes 只读、users 仅 Scan + 条件 UpdateItem（异步回填 access_logs 归属地）、shares/jobs 仅修 ttl、
+# jobs 建清理任务与锁、扫描卡住任务；不授予写入 notes/dirs、共享业务字段或图片的权限。
 resource "aws_iam_role_policy" "maintenance_dynamodb" {
   count = length(var.dynamodb_table_arns) > 0 ? 1 : 0
 
@@ -984,9 +996,10 @@ resource "aws_iam_role_policy" "maintenance_dynamodb" {
         Resource = [var.notes_table_arn, "${var.notes_table_arn}/index/*"]
       },
       {
-        Sid      = "ReadUsers"
+        # daily_reconcile 异步回填 access_logs[].location，条件写 expected_updated_at
+        Sid      = "ReadUsersAndBackfillAccessLogs"
         Effect   = "Allow"
-        Action   = ["dynamodb:Scan"]
+        Action   = ["dynamodb:Scan", "dynamodb:UpdateItem"]
         Resource = var.users_table_arn
       },
       {
