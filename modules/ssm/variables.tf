@@ -60,6 +60,11 @@ variable "api_id" {
   type        = string
 }
 
+variable "api_stage" {
+  description = "→ /cloudjian/api-stage（backend add-permission SourceArn 收窄到 stage）"
+  type        = string
+}
+
 variable "jwt_authorizer_id" {
   description = "→ /cloudjian/jwt-authorizer-id（路由校验期望值）"
   type        = string
@@ -67,6 +72,11 @@ variable "jwt_authorizer_id" {
 
 variable "maintenance_role_arn" {
   description = "→ /cloudjian/maintenance-role-arn（maintenance 函数专用执行角色）"
+  type        = string
+}
+
+variable "pdf_render_role_arn" {
+  description = "→ /cloudjian/pdf-render-role-arn（PDF 渲染函数专用最小权限角色）"
   type        = string
 }
 

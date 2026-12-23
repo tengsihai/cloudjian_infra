@@ -11,8 +11,10 @@ region
 lambda-exec-role-arn
 lambda-alias
 api-id
+api-stage
 jwt-authorizer-id
 maintenance-role-arn
+pdf-render-role-arn
 dynamodb-notes-table
 dynamodb-dirs-table
 dynamodb-shares-table

@@ -105,6 +105,10 @@ for a in (
     f"{project}-share-revoked",
     f"{project}-auth-state-failed",
     f"{project}-s3-config-error",
+    f"{project}-maintenance-failed",
+    f"{project}-job-failed",
+    f"{project}-export-pdf-failed",
+    f"{project}-pdf-render-failed",
     f"{project}-publish-failed",
 ):
     if a in anames:
@@ -119,6 +123,10 @@ for a, metric in (
     (f"{project}-share-revoked", "ShareRevoked"),
     (f"{project}-auth-state-failed", "AuthStateFailed"),
     (f"{project}-s3-config-error", "S3ConfigError"),
+    (f"{project}-maintenance-failed", "MaintenanceFailed"),
+    (f"{project}-job-failed", "JobFailed"),
+    (f"{project}-export-pdf-failed", "ExportPdfFailed"),
+    (f"{project}-pdf-render-failed", "PdfRenderFailed"),
     (f"{project}-publish-failed", "PublishFailed"),
 ):
     item = by_alarm.get(a)

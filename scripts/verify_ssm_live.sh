@@ -33,7 +33,9 @@ AUTHZ=$(pget jwt-authorizer-id)
 CDN_ARN=$(pget cdn-arn)
 CDN_DOMAIN=$(pget cdn-domain)
 API_URL=$(pget api-url)
+API_STAGE=$(pget api-stage)
 ROLE_ARN=$(pget lambda-exec-role-arn)
+PDF_ROLE_ARN=$(pget pdf-render-role-arn)
 REGION_VAL=$(pget region)
 
 [[ "$REGION_VAL" == "$REGION" ]] && cok "region 与环境一致" || cerr "region=$REGION_VAL 与环境 $REGION 不一致"
@@ -106,6 +108,18 @@ else
   cerr "lambda-exec-role-arn=$ROLE_ARN 不存在"
 fi
 
+if [[ -n "$PDF_ROLE_ARN" ]] && aws iam get-role --role-name "${PDF_ROLE_ARN##*/}" >/dev/null 2>&1; then
+  cok "pdf-render-role-arn 存在"
+else
+  cerr "pdf-render-role-arn=$PDF_ROLE_ARN 不存在"
+fi
+
+if [[ -n "$API_STAGE" && "$API_URL" == *"/${API_STAGE}" ]]; then
+  cok "api-stage=$API_STAGE 与 api-url 一致"
+else
+  cerr "api-stage=$API_STAGE 与 api-url=$API_URL 不一致"
+fi
+
 
 PARAMS_JSON=$(aws ssm get-parameters-by-path \
   --path "$PATH_PREFIX" \
@@ -131,14 +145,14 @@ def err(m):
 
 by_name = {p["name"]: p for p in params}
 
-# infra 写入的 19 条：清单与 modules/ssm/local.bus 共用 scripts/ssm_keys.txt
+# infra 写入的 21 条：清单与 modules/ssm/local.bus 共用 scripts/ssm_keys.txt
 required_keys = [
     line.strip()
     for line in open(keys_path, encoding="utf-8")
     if line.strip() and not line.lstrip().startswith("#")
 ]
-if len(required_keys) != 19:
-    err(f"ssm_keys.txt 应有 19 个 key，实际 {len(required_keys)}")
+if len(required_keys) != 21:
+    err(f"ssm_keys.txt 应有 21 个 key，实际 {len(required_keys)}")
 required = [f"{prefix}{k}" for k in required_keys]
 missing = [n for n in required if n not in by_name]
 if missing:

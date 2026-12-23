@@ -70,5 +70,5 @@ resource "aws_apigatewayv2_authorizer" "jwt" {
 # 因此新增接口不需要改 infra；网关也不存在 $default 路由（硬性约束 1）。
 
 # ————————————————————————————— 调用授权（函数侧由 backend add-permission） —————————————————————————————
-# SourceArn 到 arn:aws:execute-api:...:<api-id>/* —— 归 backend。
+# Lambda 调用授权（add-permission）归 backend，SourceArn 由 backend 收窄到 /<stage>/<METHOD>/<path>。
 # 这里只保证 api-id 可被 SSM 消费。

@@ -18,12 +18,12 @@ ok()  { echo "  ok: $*"; }
 [[ -f "$SSM" ]] || { err "缺少 $SSM"; exit 1; }
 [[ -f "$KEYS_FILE" ]] || { err "缺少 $KEYS_FILE"; exit 1; }
 
-# —— 参数全表：共享清单 scripts/ssm_keys.txt（19 条）与 local.bus 双向核对 ——
+# —— 参数全表：共享清单 scripts/ssm_keys.txt（21 条）与 local.bus 双向核对 ——
 mapfile -t REQUIRED_KEYS < <(grep -vE '^[[:space:]]*(#|$)' "$KEYS_FILE")
-if [[ "${#REQUIRED_KEYS[@]}" -ne 19 ]]; then
-  err "ssm_keys.txt 应有 19 个 key，实际 ${#REQUIRED_KEYS[@]}"
+if [[ "${#REQUIRED_KEYS[@]}" -ne 21 ]]; then
+  err "ssm_keys.txt 应有 21 个 key，实际 ${#REQUIRED_KEYS[@]}"
 else
-  ok "ssm_keys.txt 含 19 个 key"
+  ok "ssm_keys.txt 含 21 个 key"
 fi
 DUP_KEYS=$(printf '%s\n' "${REQUIRED_KEYS[@]}" | sort | uniq -d)
 if [[ -n "$DUP_KEYS" ]]; then

@@ -305,13 +305,14 @@ resource "aws_iam_role_policy" "gha_backend" {
         Resource = "*"
       },
       {
-        # 精确到 lambda-role：业务函数共用 lambda_execution，维护函数用 maintenance
+        # 精确到 lambda-role：业务函数共用 lambda_execution，维护函数用 maintenance，PDF 渲染用 pdf_render
         Sid    = "PassLambdaRole"
         Effect = "Allow"
         Action = ["iam:PassRole"]
         Resource = [
           aws_iam_role.lambda_execution.arn,
           aws_iam_role.maintenance.arn,
+          aws_iam_role.pdf_render.arn,
         ]
         Condition = {
           StringEquals = {
@@ -737,6 +738,60 @@ resource "aws_iam_role_policy" "lambda_dynamodb" {
         [for arn in var.dynamodb_table_arns : "${arn}/index/*"],
       )
     }]
+  })
+}
+
+# ————————————————————————————— PDF 渲染函数角色 —————————————————————————————
+# 处理用户可控 HTML/SVG，单列最小权限角色：只读本次任务临时 HTML
+# （exports/{owner}/tmp/{job_id}.html）、写 exports/{owner}/{note_id}-{ts}.pdf 并打
+# cj:retention=1d 标签、写自身日志组；不授予 DynamoDB / Cognito / 其他 S3 前缀权限。
+
+resource "aws_iam_role" "pdf_render" {
+  name = "${var.project}-pdf-render-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "pdf_render" {
+  name = "${var.project}-pdf-render"
+  role = aws_iam_role.pdf_render.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadExportHtml"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = ["${var.data_bucket_arn}/exports/*/tmp/*.html"]
+      },
+      {
+        # PutObject 带 Tagging 参数需要 s3:PutObjectTagging（cj:retention=1d 生命周期标签）
+        Sid      = "WriteExportPdf"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:PutObjectTagging"]
+        Resource = ["${var.data_bucket_arn}/exports/*/*.pdf"]
+      },
+      {
+        Sid    = "Logs"
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents",
+          "logs:DescribeLogStreams", "logs:TagLogGroup",
+        ]
+        Resource = [
+          "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/${var.project}-pdf-render-api",
+          "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/${var.project}-pdf-render-api:*",
+        ]
+      },
+    ]
   })
 }
 

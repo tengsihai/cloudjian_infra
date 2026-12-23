@@ -16,8 +16,10 @@ module "ssm" {
   lambda_exec_role_arn = module.iam.lambda_role_arn
   lambda_alias         = "live"
   api_id               = module.apigw.api_id
+  api_stage            = module.apigw.stage_name
   jwt_authorizer_id    = module.apigw.authorizer_id
   maintenance_role_arn = module.iam.maintenance_role_arn
+  pdf_render_role_arn  = module.iam.pdf_render_role_arn
 
   dynamodb_notes_table  = module.dynamodb.notes_table_name
   dynamodb_dirs_table   = module.dynamodb.dirs_table_name

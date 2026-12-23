@@ -25,3 +25,8 @@ output "gha_terraform_role_arn" {
 output "maintenance_role_arn" {
   value = aws_iam_role.maintenance.arn
 }
+
+output "pdf_render_role_arn" {
+  description = "cloudjian-pdf-render-role ARN（SSM /cloudjian/pdf-render-role-arn；PDF 渲染函数专用）"
+  value       = aws_iam_role.pdf_render.arn
+}
