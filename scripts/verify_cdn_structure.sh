@@ -35,6 +35,10 @@ grep -qE 'referrer_policy[[:space:]]*=[[:space:]]*"strict-origin-when-cross-orig
   && ok "Referrer-Policy = strict-origin-when-cross-origin" || err "referrer_policy 不是 strict-origin-when-cross-origin"
 grep -qE 'access_control_max_age_sec[[:space:]]*=[[:space:]]*31536000\b' <<< "$POLICY" \
   && ok "HSTS max-age = 31536000" || err "HSTS max-age 不是 31536000"
+grep -qE 'include_subdomains[[:space:]]*=[[:space:]]*true' <<< "$POLICY" \
+  && ok "HSTS includeSubDomains 开启" || err "HSTS include_subdomains 未开启"
+grep -qE 'preload[[:space:]]*=[[:space:]]*true' <<< "$POLICY" \
+  && ok "HSTS preload 开启" || err "HSTS preload 未开启"
 grep -qE 'protection[[:space:]]*=[[:space:]]*true' <<< "$POLICY" \
   && ok "XSS protection 开启" || err "xss_protection.protection 未开启"
 grep -qE 'mode_block[[:space:]]*=[[:space:]]*true' <<< "$POLICY" \
