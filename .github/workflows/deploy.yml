@@ -1,5 +1,5 @@
 # 部署流水线
-# push 到 release：二次校验「必须是已合并 PR 的 commit」→ apply → 结构与线上校验
+# push 到 release：二次校验「必须是已合并 PR 的 commit」→ 等待同 SHA ci.yml 成功 → apply → 结构与线上校验
 # 变更触及桶策略/分发时自动做匿名穿透验证。
 # 禁 pull_request_target；带凭证 job 一律 environment: release。
 name: deploy
@@ -10,7 +10,8 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read # gh pr list --search <sha>
+  actions: read # gh run list 等待同 SHA ci.yml
+  pull-requests: read # gh api commits/{sha}/pulls
   id-token: write # OIDC 取临时凭证
 
 concurrency:
@@ -32,23 +33,57 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 防 admin 旁路直推：查不到已合并 PR 即失败、不部署
+      # 防 admin 旁路直推：用权威接口确认 SHA 属于已合并到 release 的 PR
       - name: Verify commit came from a merged PR
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHA="${GITHUB_SHA}"
-          echo "Searching merged PR for ${SHA}…"
-          MATCH=$(gh pr list --repo "${GITHUB_REPOSITORY}" --state merged --search "${SHA}" --json number,mergeCommit --jq ".[] | select(.mergeCommit.oid==\"${SHA}\") | .number" || true)
-          # 某些合并方式 mergeCommit 与 SHA 不一致：再按 head sha 宽匹配
-          if [ -z "${MATCH}" ]; then
-            MATCH=$(gh pr list --repo "${GITHUB_REPOSITORY}" --state merged --search "${SHA}" --json number --jq ".[].number" || true)
-          fi
-          if [ -z "${MATCH}" ]; then
-            echo "::error::commit ${SHA} 未关联任何已合并 PR（禁止直推部署）"
+          echo "Resolving merged release PR for ${SHA}…"
+          PRS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+            --jq '.[] | select(.merged_at != null and .merged_at != "" and .base.ref == "release") | "#\(.number) \(.title)"')
+          if [ -z "${PRS}" ]; then
+            echo "::error::commit ${SHA} 未关联任何已合并到 release 的 PR（禁止直推部署）"
             exit 1
           fi
-          echo "OK: linked PR #${MATCH}"
+          echo "${PRS}"
+          echo "OK: merged release PR for ${SHA}"
+
+      # 防测试失败的提交上线：等待同 SHA 的 ci.yml push 运行并校验结论
+      - name: Wait for ci.yml success on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="${GITHUB_SHA}"
+          for attempt in $(seq 1 90); do
+            RUN=$(gh run list \
+              --repo "${GITHUB_REPOSITORY}" \
+              --workflow ci.yml \
+              --commit "${SHA}" \
+              --event push \
+              --limit 20 \
+              --json databaseId,status,conclusion,headSha \
+              | jq -c --arg sha "${SHA}" '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // empty')
+            if [ -n "${RUN}" ]; then
+              ID=$(jq -r '.databaseId' <<< "${RUN}")
+              STATUS=$(jq -r '.status' <<< "${RUN}")
+              CONCLUSION=$(jq -r '.conclusion // ""' <<< "${RUN}")
+              echo "ci.yml run ${ID}: status=${STATUS} conclusion=${CONCLUSION:-none} (attempt ${attempt}/90)"
+              if [ "${STATUS}" = "completed" ]; then
+                if [ "${CONCLUSION}" = "success" ]; then
+                  echo "OK: ci.yml passed for ${SHA}"
+                  exit 0
+                fi
+                echo "::error::ci.yml conclusion=${CONCLUSION:-unknown} for ${SHA} (run ${ID})"
+                exit 1
+              fi
+            else
+              echo "ci.yml run for ${SHA} not visible yet (attempt ${attempt}/90)"
+            fi
+            sleep 30
+          done
+          echo "::error::timed out waiting for ci.yml success for ${SHA}"
+          exit 1
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1

@@ -87,11 +87,36 @@ for path in sorted(wf.glob("*.yml")):
 sys.exit(fail)
 PY
 
-# —— 9.2 deploy：merged PR 二次校验 ——
-if grep -q 'gh pr list' "$WF/deploy.yml" && grep -q 'merged' "$WF/deploy.yml"; then
-  ok "deploy 含 merged-PR 二次校验"
+# —— 9.2 deploy：merged PR 权威校验 + 同 SHA CI 成功门禁 ——
+if grep -qE 'gh api.*commits/.*/pulls' "$WF/deploy.yml" && grep -q 'merged_at' "$WF/deploy.yml" && grep -q 'base\.ref' "$WF/deploy.yml"; then
+  ok "deploy 用 commits/{sha}/pulls 权威接口校验已合并 PR"
 else
-  err "deploy 缺 gh pr list --state merged"
+  err "deploy 缺 commits/{sha}/pulls 已合并 PR 权威校验（含 merged_at/base.ref）"
+fi
+if grep -qE 'gh pr list.*--search' "$WF/deploy.yml"; then
+  err "deploy 仍使用 gh pr list --search 宽匹配回退"
+else
+  ok "deploy 无 gh pr list --search 宽匹配回退"
+fi
+if grep -q 'gh run list' "$WF/deploy.yml" && grep -q -- '--workflow ci.yml' "$WF/deploy.yml" && grep -q -- '--commit' "$WF/deploy.yml" && grep -q 'conclusion' "$WF/deploy.yml"; then
+  ok "deploy 等待同 SHA ci.yml 结论（失败/取消中止）"
+else
+  err "deploy 缺同 SHA ci.yml 成功门禁"
+fi
+if grep -qE 'actions:[[:space:]]*read' "$WF/deploy.yml"; then
+  ok "deploy 声明 actions: read"
+else
+  err "deploy 未声明 actions: read（无法读取 CI run）"
+fi
+if grep -qE '^[[:space:]]+push:' "$WF/ci.yml" && grep -A4 -E '^[[:space:]]+push:' "$WF/ci.yml" | grep -qE 'branches:[[:space:]]*\[release\]'; then
+  ok "ci.yml 在 push release 触发（deploy 门禁依赖）"
+else
+  err "ci.yml 未在 push release 触发"
+fi
+if grep -qE "if:[[:space:]]*github\.event_name == 'pull_request'" "$WF/ci.yml"; then
+  ok "ci.yml plan 仅 PR 运行（push release 仅 lint 门禁）"
+else
+  err "ci.yml plan 未限制 PR 运行（push 门禁可能等待 environment 审批）"
 fi
 if grep -q 'terraform apply' "$WF/deploy.yml"; then
   ok "deploy 执行 apply"
