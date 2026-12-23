@@ -131,8 +131,8 @@ GitHub 侧前置：
 
 | workflow | 触发 | 部署 | 要点 |
 |-|-|-|-|
-| `ci.yml` | PR → `release` | 否 | lint（无凭证）→ plan（`environment: release`）→ **资源计数**贴 PR 评论 |
-| `deploy.yml` | push `release` | **是** | `gh pr list --state merged` 查不到 SHA 即失败；apply 后结构与线上校验；策略/CDN 变更触发匿名穿透 |
+| `ci.yml` | PR → `release`；push `release` | 否 | PR：lint（无凭证）→ plan（`environment: release`）→ **资源计数**贴 PR 评论；push：仅 lint，作为 deploy 同 SHA 部署门禁 |
+| `deploy.yml` | push `release` | **是** | `gh api .../commits/{sha}/pulls` 校验已合并到 release 的 PR（禁止 `gh pr list --search` 宽匹配）；等待同 SHA `ci.yml` 成功（失败/取消中止）；apply 后结构与线上校验；策略/CDN 变更触发匿名穿透 |
 | `release.yml` | push `main` | 否 | 打 tag + CHANGELOG 片段 + 写 `/cloudjian/release/archive`；**零 apply** |
 | `drift.yml` | 每周一 03:00 UTC | 否 | `plan -detailed-exitcode`，有差异开 Issue（label `drift`） |
 | `state-backup.yml` | 每月 1 日 | 否 | `s3 sync` 状态桶 → artifact 90 天 |

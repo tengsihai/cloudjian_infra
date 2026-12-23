@@ -1,5 +1,6 @@
-# PR 校验 + plan 摘要
+# PR 校验 + plan 摘要 + push release 部署门禁
 # feat/* → PR：lint（无凭证）→ plan（有凭证，environment: release）→ 摘要贴评论
+# push release：仅跑 lint（无凭证）供 deploy.yml 等待同 SHA 成功
 # 禁 pull_request_target；Action 全部按 commit SHA 锁。
 name: ci
 
@@ -9,6 +10,8 @@ on:
     paths-ignore:
       - "docs/**"
       - "**.md"
+  push:
+    branches: [release]
 
 permissions:
   contents: read
@@ -16,7 +19,7 @@ permissions:
   id-token: write # OIDC 取临时凭证
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -77,8 +80,9 @@ jobs:
           bash scripts/verify_observability_structure.sh
           bash scripts/verify_ci_structure.sh
 
-  # —— plan：需要 AWS 凭证，必须 environment: release ——
+  # —— plan：仅 PR 运行，需要 AWS 凭证，必须 environment: release ——
   plan:
+    if: github.event_name == 'pull_request'
     needs: lint
     runs-on: ubuntu-latest
     environment: release
