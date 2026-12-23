@@ -260,6 +260,45 @@ else
   ok "maintenance DynamoDB 按表最小权限"
 fi
 
+# 13) PDF 渲染函数角色：最小权限（只读 exports/*/tmp/*.html、写 exports/*/*.pdf + 打标、写自身日志组；
+#     无 DynamoDB / Cognito / 其他 S3 前缀），且 gha_backend 可 PassRole
+python - "$TF" <<'PY' || FAIL=1
+import re
+import sys
+
+src = open(sys.argv[1], encoding="utf-8").read()
+if 'aws_iam_role" "pdf_render"' not in src or 'aws_iam_role_policy" "pdf_render"' not in src:
+    print("FAIL: 缺少 pdf_render 角色或策略", file=sys.stderr)
+    sys.exit(1)
+m = re.search(r'aws_iam_role_policy" "pdf_render".*?\n}\n', src, re.S)
+if not m:
+    print("FAIL: 无法定位 pdf_render 策略块", file=sys.stderr)
+    sys.exit(1)
+blk = m.group(0)
+if re.search(r'"(dynamodb|cognito-idp|s3:ListBucket|s3:DeleteObject|lambda:InvokeFunction)', blk):
+    print("FAIL: pdf_render 策略出现越界动作（DynamoDB/Cognito/ListBucket/Delete/Invoke）", file=sys.stderr)
+    sys.exit(1)
+allowed_res = {
+    "${var.data_bucket_arn}/exports/*/tmp/*.html",
+    "${var.data_bucket_arn}/exports/*/*.pdf",
+}
+s3_res = set(re.findall(r'"(\$\{var\.data_bucket_arn\}[^"]*)"', blk))
+if s3_res != allowed_res:
+    print("FAIL: pdf_render S3 资源越界或缺失:", sorted(s3_res), file=sys.stderr)
+    sys.exit(1)
+if '"s3:PutObjectTagging"' not in blk:
+    print("FAIL: pdf_render 写 PDF 缺 s3:PutObjectTagging（cj:retention=1d 打标会 AccessDenied）", file=sys.stderr)
+    sys.exit(1)
+if '${var.project}-pdf-render-api' not in blk:
+    print("FAIL: pdf_render 日志权限未收窄到 cloudjian-pdf-render-api", file=sys.stderr)
+    sys.exit(1)
+pass_blk = re.search(r'aws_iam_role_policy" "gha_backend".*?\n}\n', src, re.S)
+if not pass_blk or "aws_iam_role.pdf_render.arn" not in pass_blk.group(0):
+    print("FAIL: gha_backend PassLambdaRole 未包含 pdf_render 角色", file=sys.stderr)
+    sys.exit(1)
+print("  ok: pdf_render 角色仅 exports/*/tmp/*.html 读 + exports/*/*.pdf 写（含打标）+ 自身日志；gha_backend 可 PassRole")
+PY
+
 if [[ "$FAIL" -ne 0 ]]; then
   echo "verify_iam_structure: FAILED" >&2
   exit 1

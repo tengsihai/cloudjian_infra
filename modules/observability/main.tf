@@ -212,6 +212,101 @@ resource "aws_cloudwatch_metric_alarm" "s3_config_error" {
   }
 }
 
+# ————————————————————————————— 任务失败（异步任务 / 维护 / PDF 渲染） —————————————————————————————
+# backend 各 worker 在失败日志行内嵌 EMF（无维度，每次 1），infra 只建告警不枚举函数：
+#   MaintenanceFailed：维护函数 status=failed（MAINTENANCE_FAILED）
+#   JobFailed：cloudjian-jobs_run 任务终态 failed
+#   ExportPdfFailed：cloudjian-export-pdf-run 任务终态 failed
+#   PdfRenderFailed：cloudjian-pdf-render 调用失败（PDF_RENDER_FAILED）
+
+resource "aws_cloudwatch_metric_alarm" "maintenance_failed" {
+  alarm_name          = "${var.project}-maintenance-failed"
+  alarm_description   = "维护任务失败（cloudjian/MaintenanceFailed>0）；daily_reconcile / daily_index_check / weekly_contract 异常"
+  namespace           = var.project
+  metric_name         = "MaintenanceFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "MAINTENANCE_FAILED"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "job_failed" {
+  alarm_name          = "${var.project}-job-failed"
+  alarm_description   = "异步任务终态失败（cloudjian/JobFailed>0）；jobs-run 任务置 failed"
+  namespace           = var.project
+  metric_name         = "JobFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "JOB_FAILED"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "export_pdf_failed" {
+  alarm_name          = "${var.project}-export-pdf-failed"
+  alarm_description   = "PDF 导出任务终态失败（cloudjian/ExportPdfFailed>0）；export-pdf-run 任务置 failed"
+  namespace           = var.project
+  metric_name         = "ExportPdfFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "EXPORT_PDF_FAILED"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "pdf_render_failed" {
+  alarm_name          = "${var.project}-pdf-render-failed"
+  alarm_description   = "PDF 渲染调用失败（cloudjian/PdfRenderFailed>0）；Chromium 渲染或 S3 读写失败"
+  namespace           = var.project
+  metric_name         = "PdfRenderFailed"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "PDF_RENDER_FAILED"
+  }
+}
+
 # ————————————————————————————— 发布失败 —————————————————————————————
 # backend 部署工作流失败 job 打点（namespace var.project / PublishFailed）；
 # 函数未发布前 notBreaching，不轰炸（8.4）。

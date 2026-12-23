@@ -37,7 +37,7 @@ else
 fi
 
 # 告警面
-for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error publish_failed; do
+for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error maintenance_failed job_failed export_pdf_failed pdf_render_failed publish_failed; do
   if grep -q "aws_cloudwatch_metric_alarm\" \"$a\"" "$TF"; then
     ok "告警 ${a}"
   else
@@ -78,6 +78,18 @@ assert_alarm s3_config_error threshold 0
 assert_alarm publish_failed period 300
 assert_alarm publish_failed evaluation_periods 1
 assert_alarm publish_failed threshold 0
+assert_alarm maintenance_failed period 300
+assert_alarm maintenance_failed evaluation_periods 1
+assert_alarm maintenance_failed threshold 0
+assert_alarm job_failed period 300
+assert_alarm job_failed evaluation_periods 1
+assert_alarm job_failed threshold 0
+assert_alarm export_pdf_failed period 300
+assert_alarm export_pdf_failed evaluation_periods 1
+assert_alarm export_pdf_failed threshold 0
+assert_alarm pdf_render_failed period 300
+assert_alarm pdf_render_failed evaluation_periods 1
+assert_alarm pdf_render_failed threshold 0
 
 # 自定义指标统一 namespace = var.project（cloudjian）；publish_failed 不再使用旧命名空间
 assert_business_metric() { # alarm metric_name
@@ -96,6 +108,10 @@ assert_business_metric share_revoked ShareRevoked
 assert_business_metric auth_state_failed AuthStateFailed
 assert_business_metric s3_config_error S3ConfigError
 assert_business_metric publish_failed PublishFailed
+assert_business_metric maintenance_failed MaintenanceFailed
+assert_business_metric job_failed JobFailed
+assert_business_metric export_pdf_failed ExportPdfFailed
+assert_business_metric pdf_render_failed PdfRenderFailed
 if grep -q 'CloudJian/PublishFailed' "$TF"; then
   err "observability 仍引用旧命名空间 CloudJian/PublishFailed"
 else
@@ -108,18 +124,18 @@ else
 fi
 
 missing_nb=""
-for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error publish_failed; do
+for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error maintenance_failed job_failed export_pdf_failed pdf_render_failed publish_failed; do
   grep -q 'treat_missing_data[[:space:]]*=[[:space:]]*"notBreaching"' <<< "$(awk "/metric_alarm\" \"$a\"/,/^}/" "$TF")" || missing_nb="$missing_nb $a"
 done
 if [[ -z "$missing_nb" ]]; then
-  ok "八条告警均 notBreaching"
+  ok "十二条告警均 notBreaching"
 else
   err "缺 notBreaching:$missing_nb"
 fi
 
 # 独立指标：JOB_RUNNING / SHARE_REVOKED / AUTH_STATE_FAILED / S3ConfigError 走 backend EMF 指标
-if grep -q 'JobRunning' "$TF" && grep -q 'ShareRevoked' "$TF" && grep -q 'AuthStateFailed' "$TF" && grep -q 'S3ConfigError' "$TF"; then
-  ok "JobRunning / ShareRevoked / AuthStateFailed / S3ConfigError 独立计数"
+if grep -q 'JobRunning' "$TF" && grep -q 'ShareRevoked' "$TF" && grep -q 'AuthStateFailed' "$TF" && grep -q 'S3ConfigError' "$TF" && grep -q 'MaintenanceFailed' "$TF" && grep -q 'JobFailed' "$TF" && grep -q 'ExportPdfFailed' "$TF" && grep -q 'PdfRenderFailed' "$TF"; then
+  ok "JobRunning / ShareRevoked / AuthStateFailed / S3ConfigError / MaintenanceFailed / JobFailed / ExportPdfFailed / PdfRenderFailed 独立计数"
 else
   err "缺独立业务指标"
 fi

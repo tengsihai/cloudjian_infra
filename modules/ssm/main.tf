@@ -17,8 +17,10 @@ locals {
     lambda-exec-role-arn = var.lambda_exec_role_arn
     lambda-alias         = var.lambda_alias
     api-id               = var.api_id
+    api-stage            = var.api_stage
     jwt-authorizer-id    = var.jwt_authorizer_id
     maintenance-role-arn = var.maintenance_role_arn
+    pdf-render-role-arn  = var.pdf_render_role_arn
 
     dynamodb-notes-table  = var.dynamodb_notes_table
     dynamodb-dirs-table   = var.dynamodb_dirs_table

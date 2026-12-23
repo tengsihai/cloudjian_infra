@@ -84,7 +84,7 @@ GitHub 侧前置：
 | `user-pool-id` / `client-id` | frontend、backend |
 | `bucket` | backend、frontend |
 | `artifacts-bucket` | backend（SAM 制品桶） |
-| `lambda-exec-role-arn` / `api-id` / `jwt-authorizer-id` / `maintenance-role-arn` | backend |
+| `lambda-exec-role-arn` / `api-id` / `api-stage` / `jwt-authorizer-id` / `maintenance-role-arn` / `pdf-render-role-arn` | backend |
 | `dynamodb-notes-table` / `dynamodb-dirs-table` / `dynamodb-shares-table` / `dynamodb-jobs-table` / `dynamodb-users-table` | backend（注入 Lambda 环境变量） |
 | `storage-mode` | 后端当前不读取（元数据固定走 DynamoDB，正文/对象在 S3）；参数仅保留待后续清理 |
 | 其它 | 先查 [05-SSM参数总线](https://github.com/tengsihai/cloudjian_docs/blob/main/infra/05-SSM参数总线.md) §1 的「读取方」列 |
@@ -119,8 +119,9 @@ GitHub 侧前置：
 
 - 函数日志组与 30 天保留：**backend 部署时**创建并设置（infra 不枚举函数）
 - 告警动作 → SNS `cloudjian-alarms`（邮件订阅 = `budget_alert_emails`）
-- 平台告警清单：API 5xx、CF 5xx%、412 冲突、JOB_RUNNING、SHARE_REVOKED、PublishFailed
-- **JOB_RUNNING / SHARE_REVOKED 走 backend EMF 指标**（namespace `cloudjian`，指标名 `JobRunning` / `ShareRevoked`），不计入 5xx 口径；`PublishFailed` 由 backend 部署失败 job 写入同一命名空间
+- 平台告警清单（12 条）：API 5xx、CF 5xx%、412 冲突、JOB_RUNNING、SHARE_REVOKED、AuthStateFailed、S3ConfigError、MaintenanceFailed、JobFailed、ExportPdfFailed、PdfRenderFailed、PublishFailed
+- **JOB_RUNNING / SHARE_REVOKED / AuthStateFailed / S3ConfigError / MaintenanceFailed / JobFailed / ExportPdfFailed / PdfRenderFailed 走 backend EMF 指标**（namespace `cloudjian`，指标名 `JobRunning` / `ShareRevoked` / `AuthStateFailed` / `S3ConfigError` / `MaintenanceFailed` / `JobFailed` / `ExportPdfFailed` / `PdfRenderFailed`），不计入 5xx 口径；`PublishFailed` 由 backend 部署失败 job 写入同一命名空间
+- 任务函数预留并发由 backend 模板参数 `WorkerReservedConcurrency` 控制（默认 0=不设，账号配额允许时在 backend 仓库 Variable `WORKER_RESERVED_CONCURRENCY` 设为 2）
 - Budgets：`cloudjian` $5/月，ACTUAL 80%/100%（有邮箱才挂通知）
 - Cost Allocation Tags：默认激活 `Project` / `Environment` / `ManagedBy`；`Component` / `Repository` 等首批资源打标后约 24 小时（账单里出现该键）再加入 `cost_allocation_tag_keys`（未激活时 live 脚本仅告警）
 
