@@ -241,6 +241,78 @@ resource "aws_cloudwatch_metric_alarm" "maintenance_failed" {
   }
 }
 
+# ————————————————————————————— 维护对账观察（授权 pending / 索引漂移 / 卡住任务） —————————————————————————————
+# backend maintenance 每日任务日志行内嵌 EMF（无维度，每次任务运行至多 1）：
+#   AuthPendingStale：daily_reconcile 发现 auth_pending 超过 10 分钟或缺少 auth_pending_at
+#   IndexDrift：daily_index_check 摘要 diffs > 0（只报告不自动修复，由运维触发重建）
+#   StuckJobs：daily_reconcile 扫描并成功重投运行超过 30 分钟的卡住任务
+
+resource "aws_cloudwatch_metric_alarm" "auth_pending_stale" {
+  alarm_name          = "${var.project}-auth-pending-stale"
+  alarm_description   = "存在陈旧 auth_pending 用户（cloudjian/AuthPendingStale>0）；账号保持失败关闭，需管理员重试用户修改或重置密码"
+  namespace           = var.project
+  metric_name         = "AuthPendingStale"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "AUTH_PENDING_STALE"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "index_drift" {
+  alarm_name          = "${var.project}-index-drift"
+  alarm_description   = "每日索引抽查发现差异（cloudjian/IndexDrift>0）；维护任务只报告不修复，需排查并触发索引重建"
+  namespace           = var.project
+  metric_name         = "IndexDrift"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "INDEX_DRIFT"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "stuck_jobs" {
+  alarm_name          = "${var.project}-stuck-jobs"
+  alarm_description   = "运行超过 30 分钟的卡住任务被重新投递（cloudjian/StuckJobs>0）；确认任务能否继续推进，持续卡住需人工排查"
+  namespace           = var.project
+  metric_name         = "StuckJobs"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+
+  tags = {
+    ManagedBy = "terraform"
+    Project   = var.project
+    Component = "observability"
+    Metric    = "STUCK_JOBS"
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "job_failed" {
   alarm_name          = "${var.project}-job-failed"
   alarm_description   = "异步任务终态失败（cloudjian/JobFailed>0）；jobs-run 任务置 failed"

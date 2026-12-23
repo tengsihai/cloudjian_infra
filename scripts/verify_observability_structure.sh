@@ -37,7 +37,7 @@ else
 fi
 
 # 告警面
-for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error maintenance_failed job_failed export_pdf_failed pdf_render_failed publish_failed; do
+for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error maintenance_failed auth_pending_stale index_drift stuck_jobs job_failed export_pdf_failed pdf_render_failed publish_failed; do
   if grep -q "aws_cloudwatch_metric_alarm\" \"$a\"" "$TF"; then
     ok "告警 ${a}"
   else
@@ -81,6 +81,15 @@ assert_alarm publish_failed threshold 0
 assert_alarm maintenance_failed period 300
 assert_alarm maintenance_failed evaluation_periods 1
 assert_alarm maintenance_failed threshold 0
+assert_alarm auth_pending_stale period 300
+assert_alarm auth_pending_stale evaluation_periods 1
+assert_alarm auth_pending_stale threshold 0
+assert_alarm index_drift period 300
+assert_alarm index_drift evaluation_periods 1
+assert_alarm index_drift threshold 0
+assert_alarm stuck_jobs period 300
+assert_alarm stuck_jobs evaluation_periods 1
+assert_alarm stuck_jobs threshold 0
 assert_alarm job_failed period 300
 assert_alarm job_failed evaluation_periods 1
 assert_alarm job_failed threshold 0
@@ -109,6 +118,9 @@ assert_business_metric auth_state_failed AuthStateFailed
 assert_business_metric s3_config_error S3ConfigError
 assert_business_metric publish_failed PublishFailed
 assert_business_metric maintenance_failed MaintenanceFailed
+assert_business_metric auth_pending_stale AuthPendingStale
+assert_business_metric index_drift IndexDrift
+assert_business_metric stuck_jobs StuckJobs
 assert_business_metric job_failed JobFailed
 assert_business_metric export_pdf_failed ExportPdfFailed
 assert_business_metric pdf_render_failed PdfRenderFailed
@@ -124,18 +136,18 @@ else
 fi
 
 missing_nb=""
-for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error maintenance_failed job_failed export_pdf_failed pdf_render_failed publish_failed; do
+for a in api_5xx cdn_5xx conflict_412 job_running share_revoked auth_state_failed s3_config_error maintenance_failed auth_pending_stale index_drift stuck_jobs job_failed export_pdf_failed pdf_render_failed publish_failed; do
   grep -q 'treat_missing_data[[:space:]]*=[[:space:]]*"notBreaching"' <<< "$(awk "/metric_alarm\" \"$a\"/,/^}/" "$TF")" || missing_nb="$missing_nb $a"
 done
 if [[ -z "$missing_nb" ]]; then
-  ok "十二条告警均 notBreaching"
+  ok "十五条告警均 notBreaching"
 else
   err "缺 notBreaching:$missing_nb"
 fi
 
 # 独立指标：JOB_RUNNING / SHARE_REVOKED / AUTH_STATE_FAILED / S3ConfigError 走 backend EMF 指标
-if grep -q 'JobRunning' "$TF" && grep -q 'ShareRevoked' "$TF" && grep -q 'AuthStateFailed' "$TF" && grep -q 'S3ConfigError' "$TF" && grep -q 'MaintenanceFailed' "$TF" && grep -q 'JobFailed' "$TF" && grep -q 'ExportPdfFailed' "$TF" && grep -q 'PdfRenderFailed' "$TF"; then
-  ok "JobRunning / ShareRevoked / AuthStateFailed / S3ConfigError / MaintenanceFailed / JobFailed / ExportPdfFailed / PdfRenderFailed 独立计数"
+if grep -q 'JobRunning' "$TF" && grep -q 'ShareRevoked' "$TF" && grep -q 'AuthStateFailed' "$TF" && grep -q 'S3ConfigError' "$TF" && grep -q 'MaintenanceFailed' "$TF" && grep -q 'AuthPendingStale' "$TF" && grep -q 'IndexDrift' "$TF" && grep -q 'StuckJobs' "$TF" && grep -q 'JobFailed' "$TF" && grep -q 'ExportPdfFailed' "$TF" && grep -q 'PdfRenderFailed' "$TF"; then
+  ok "JobRunning / ShareRevoked / AuthStateFailed / S3ConfigError / MaintenanceFailed / AuthPendingStale / IndexDrift / StuckJobs / JobFailed / ExportPdfFailed / PdfRenderFailed 独立计数"
 else
   err "缺独立业务指标"
 fi
