@@ -30,8 +30,6 @@ skip-check:
   # 默认证书（*.cloudfront.net）下最低协议只能是 TLSv1（AWS 限制）；
   # 接入自有域名 + ACM 证书后再提 TLSv1.2_2021
   - CKV_AWS_174
-  # 响应头：安全头由网关 CORS + 前端 meta 承担，不在 CDN 注入
-  - CKV2_AWS_32
   # 不配 CloudFront 标准访问日志（logging_config）：落 S3 只增存储/请求成本；
   # CDN CDN 观测走 CloudWatch 5xx 告警（见 modules/cdn）
   - CKV_AWS_86
