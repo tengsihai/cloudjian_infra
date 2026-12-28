@@ -532,9 +532,13 @@ resource "aws_iam_role_policy" "gha_terraform" {
       },
       {
         # 账号级只读动作：不接受具体资源 ARN，只能给 *
-        Sid      = "AccountLevelReads"
-        Effect   = "Allow"
-        Action   = ["ssm:DescribeParameters", "logs:DescribeLogGroups"]
+        # scheduler:List* 为 live 校验所需，请求资源为 schedule-group/*，按前缀收窄会 implicitDeny
+        Sid    = "AccountLevelReads"
+        Effect = "Allow"
+        Action = [
+          "ssm:DescribeParameters", "logs:DescribeLogGroups",
+          "scheduler:ListScheduleGroups", "scheduler:ListSchedules",
+        ]
         Resource = "*"
       },
       {
@@ -549,9 +553,9 @@ resource "aws_iam_role_policy" "gha_terraform" {
         Effect = "Allow"
         Action = [
           "scheduler:CreateSchedule", "scheduler:GetSchedule", "scheduler:UpdateSchedule",
-          "scheduler:DeleteSchedule", "scheduler:ListSchedules",
+          "scheduler:DeleteSchedule",
           "scheduler:CreateScheduleGroup", "scheduler:DeleteScheduleGroup", "scheduler:GetScheduleGroup",
-          "scheduler:ListScheduleGroups", "scheduler:TagResource", "scheduler:UntagResource",
+          "scheduler:TagResource", "scheduler:UntagResource",
           "scheduler:ListTagsForResource",
         ]
         Resource = [
