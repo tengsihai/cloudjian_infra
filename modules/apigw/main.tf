@@ -1,6 +1,6 @@
 # HTTP API（API / Stage / JWT 授权器 / CORS）
 # 路由与集成归 backend 部署时注册（契约 §2.6）；infra 不建 route/integration、不枚举函数名。
-# 路由硬性约束（无 $default、N8 单独 NONE、maintenance 不暴露）由 backend CI 校验。
+# 路由硬性约束（无 $default、仅 N8 与 POST /mcp 为 NONE、maintenance 不暴露）由 backend CI 校验。
 
 # ————————————————————————————— API + Stage —————————————————————————————
 

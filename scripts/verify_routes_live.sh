@@ -57,19 +57,26 @@ else:
 # 按 key 索引
 by_key = {r["RouteKey"]: r for r in routes}
 
-# N8：NONE 且无 authorizer
-n8 = by_key.get("GET /public/notes/{public_token}")
-if not n8:
-    err("缺少 N8 GET /public/notes/{public_token}")
-elif n8.get("AuthorizationType") != "NONE":
-    err(f"N8 AuthorizationType={n8.get('AuthorizationType')} (want NONE)")
-elif n8.get("AuthorizerId"):
-    err("N8 挂了 authorizer")
-else:
-    ok("N8 = NONE 且无 authorizer")
+# NONE 路由：N8（公开笔记）与 POST /mcp（API Key 在函数内校验），均无 authorizer
+none_routes = (
+    ("N8", "GET /public/notes/{public_token}"),
+    ("MCP", "POST /mcp"),
+)
+for label, route_key in none_routes:
+    r = by_key.get(route_key)
+    if not r:
+        err(f"缺少 {label} {route_key}")
+    elif r.get("AuthorizationType") != "NONE":
+        err(f"{label} AuthorizationType={r.get('AuthorizationType')} (want NONE)")
+    elif r.get("AuthorizerId"):
+        err(f"{label} 挂了 authorizer")
+    else:
+        ok(f"{label} = NONE 且无 authorizer")
 
-# 其余业务路由：JWT + authorizer_id 一致（N8 之外不允许 NONE）
-# 与 04-接口文档 51 条逐条对齐（N8 单独校验，其余 50 条必须 JWT）
+none_keys = {route_key for _, route_key in none_routes}
+
+# 其余业务路由：JWT + authorizer_id 一致（NONE 路由之外不允许 NONE）
+# 与 04-接口文档 56 条逐条对齐（2 条 NONE 单独校验，其余 54 条必须 JWT）
 expected_jwt = [
     "GET /notes", "POST /notes",
     "GET /notes/{note_id}", "PUT /notes/{note_id}", "DELETE /notes/{note_id}",
@@ -92,26 +99,28 @@ expected_jwt = [
     "POST /exports", "GET /exports/{job_id}", "GET /jobs/{job_id}",
     "GET /profile", "PUT /profile", "POST /profile/password",
     "GET /profile/access-logs",
+    "GET /profile/api-keys", "POST /profile/api-keys",
+    "PATCH /profile/api-keys/{key_id}", "DELETE /profile/api-keys/{key_id}",
 ]
 missing = [k for k in expected_jwt if k not in by_key]
 if missing:
     err(f"缺少路由: {missing}")
 else:
-    ok(f"路由齐全 ({len(expected_jwt)} 条 JWT + N8)")
+    ok(f"路由齐全 ({len(expected_jwt)} 条 JWT + 2 条 NONE)")
 
-# 数量口径：接口文档共 51 条（N8 + 50 条 JWT）；新增路由须先改 docs/infra/02
-if len(expected_jwt) != 50:
-    err(f"expected_jwt 自身条数={len(expected_jwt)} (want 50)")
-non_n8 = [k for k in by_key if k not in ("GET /public/notes/{public_token}", "$default")]
-if len(non_n8) != 50:
-    err(f"实测 JWT 路由={len(non_n8)} 条 (want 50，共 51 条含 N8)")
+# 数量口径：接口文档共 56 条（2 条 NONE + 54 条 JWT）；新增路由须先改 docs/infra/02
+if len(expected_jwt) != 54:
+    err(f"expected_jwt 自身条数={len(expected_jwt)} (want 54)")
+non_none = [k for k in by_key if k not in none_keys and k != "$default"]
+if len(non_none) != 54:
+    err(f"实测 JWT 路由={len(non_none)} 条 (want 54，共 56 条含 2 条 NONE)")
 else:
-    ok("实测 JWT 50 条（含 N8 共 51 条）")
+    ok("实测 JWT 54 条（含 2 条 NONE 共 56 条）")
 
-# 全量：除 N8 外每条路由都必须 JWT 且 authorizer 与 SSM 一致
+# 全量：除 NONE 路由外每条路由都必须 JWT 且 authorizer 与 SSM 一致
 bad = []
 for k, r in by_key.items():
-    if k in ("GET /public/notes/{public_token}", "$default"):
+    if k in none_keys or k == "$default":
         continue
     if r.get("AuthorizationType") != "JWT":
         bad.append(f"{k}: type={r.get('AuthorizationType')}")
@@ -120,7 +129,7 @@ for k, r in by_key.items():
 if bad:
     err("JWT 校验失败: " + "; ".join(bad))
 else:
-    ok("N8 之外全部路由均为 JWT 且 authorizer 与 SSM 一致")
+    ok("NONE 路由之外全部路由均为 JWT 且 authorizer 与 SSM 一致")
 
 # 删除普通用户：必须已挂载，且是 JWT
 m4 = by_key.get("DELETE /admin/users/{sub}")
