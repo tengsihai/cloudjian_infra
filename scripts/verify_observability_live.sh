@@ -19,9 +19,12 @@ ALARMS_JSON=$(aws cloudwatch describe-alarms \
 LOGS_JSON=$(aws logs describe-log-groups \
   --log-group-name-prefix "${PROJECT}-" \
   --region "$REGION" --output json)
-BUDGET_JSON=$(aws budgets describe-budgets \
-  --account-id "$(aws sts get-caller-identity --query Account --output text)" \
-  --region "$REGION" --output json 2>/dev/null || echo '{"Budgets":[]}')
+if ! BUDGET_JSON=$(aws budgets describe-budgets \
+     --account-id "$(aws sts get-caller-identity --query Account --output text)" \
+     --region "$REGION" --output json); then
+  echo "FAIL: 取不到预算列表（budgets:DescribeBudgets）" >&2
+  exit 1
+fi
 TAGS_JSON=$(aws ce list-cost-allocation-tags --region us-east-1 --output json 2>/dev/null \
   || aws ce list-cost-allocation-tags --output json)
 
