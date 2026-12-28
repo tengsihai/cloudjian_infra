@@ -532,17 +532,23 @@ resource "aws_iam_role_policy" "gha_terraform" {
       },
       {
         # 账号级只读动作：不接受具体资源 ARN，只能给 *
-        # scheduler:List* 与 budgets:DescribeBudgets 为 live 校验所需：
-        # scheduler 请求资源为 schedule-group/*，budgets 列表动作请求资源为 *，
-        # 按前缀收窄会 implicitDeny。
+        # scheduler:List* 为 live 校验所需，请求资源为 schedule-group/*，按前缀收窄会 implicitDeny
         Sid    = "AccountLevelReads"
         Effect = "Allow"
         Action = [
           "ssm:DescribeParameters", "logs:DescribeLogGroups",
           "scheduler:ListScheduleGroups", "scheduler:ListSchedules",
-          "budgets:DescribeBudgets",
         ]
         Resource = "*"
+      },
+      {
+        # DescribeBudgets 实际校验 budgets:ViewBudget，请求资源为字面 budget/*；
+        # ManageBudgets 收窄到 budget/cloudjian* 对不上，live 校验会 AccessDenied。
+        # 这里只放行只读动作，写动作仍走 ManageBudgets。
+        Sid      = "ViewBudgets"
+        Effect   = "Allow"
+        Action   = ["budgets:ViewBudget", "budgets:DescribeBudgets"]
+        Resource = "arn:${local.partition}:budgets::${local.account_id}:budget/*"
       },
       {
         Sid      = "ManageBudgets"
