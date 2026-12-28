@@ -65,12 +65,12 @@ GitHub 侧前置：
 ## 五条硬性约束（违反任一 = 阻断合入）
 
 1. 不建 `$default` 路由（OPTIONS 会被拦成 401，CORS 全废）——`verify_apigw_shell.sh` 保证 infra 不建路由，路由面由 `verify_routes_live.sh` 校验；
-2. `GET /public/notes/{public_token}`（N8）单独 `NONE`，不挂 JWT——`verify_routes_live.sh` + backend 路由表校验；
+2. 仅 `GET /public/notes/{public_token}`（N8）与 `POST /mcp` 两条路由为 `NONE`，不挂 JWT——N8 公开读取、`POST /mcp` 在函数内校验 API Key；`verify_routes_live.sh` + backend 路由表校验；
 3. 生命周期只用标签 `cj:retention=30d/1d`，不用前缀（`prefix` 字面匹配，命中 0 个不报错）——`verify_static.sh` + `verify_lifecycle_structure.sh` 校验；
 4. CDN 白名单只放 `/web/*` 与 `users/*/assets/public/*`，私有路径 403 终态——`verify_cdn_matrix.sh` 校验；
 5. TF 不得出现 `aws_lambda_function` / `aws_lambda_layer_version` / `aws_lambda_alias`（含 `aws_lambda_permission`——add-permission 归 backend）——`verify_static.sh` 校验。
 
-静态校验：`./scripts/verify_static.sh` + `./scripts/verify_apigw_shell.sh`（infra 不建路由/集成、不枚举函数名）。`verify_routes_live.sh` 的期望清单与 `cloudjian_backend/routes.json` 对齐（51 条路由：50 条 JWT + N8）。
+静态校验：`./scripts/verify_static.sh` + `./scripts/verify_apigw_shell.sh`（infra 不建路由/集成、不枚举函数名）。`verify_routes_live.sh` 的期望清单与 `cloudjian_backend/routes.json` 对齐（56 条路由：54 条 JWT + 2 条 NONE）。
 
 ## SSM 参数变更触发清单
 
@@ -164,7 +164,7 @@ GitHub 侧前置：
    - `./scripts/verify_ssm_live.sh`、`./scripts/verify_bucket_policy.sh`
    - `./scripts/verify_lifecycle_live.sh`（只读：规则对比 + 对象标签抽样）、`./scripts/verify_cdn_matrix.sh`
    - `./scripts/verify_observability_live.sh`
-   - `./scripts/verify_routes_live.sh`（期望清单对齐 `cloudjian_backend/routes.json` 的 51 条路由；deploy 流水线使用 `--allow-empty`，首次 infra apply 空路由跳过、注册后失败即阻断）
+   - `./scripts/verify_routes_live.sh`（期望清单对齐 `cloudjian_backend/routes.json` 的 56 条路由；deploy 流水线使用 `--allow-empty`，首次 infra apply 空路由跳过、注册后失败即阻断）
 5. 确认 SNS 订阅确认邮件已点击、`budget_alert_emails` 收件人正确（否则告警/预算邮件收不到）。
 
 ## 文档

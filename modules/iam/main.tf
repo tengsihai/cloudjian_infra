@@ -863,7 +863,7 @@ resource "aws_iam_role_policy" "maintenance" {
     Version = "2012-10-17"
     Statement = [
       {
-        # weekly_contract：读路由清单，与 51 条比对
+        # weekly_contract：读路由清单，与 56 条比对
         Sid    = "ReadApiMetadata"
         Effect = "Allow"
         Action = ["apigateway:GET"]
@@ -873,7 +873,7 @@ resource "aws_iam_role_policy" "maintenance" {
         ]
       },
       {
-        # weekly_contract：查 55 个函数的别名、版本与逐函数层引用
+        # weekly_contract：查 60 个函数的别名、版本与逐函数层引用
         Sid    = "ReadLambdaMetadata"
         Effect = "Allow"
         Action = [
