@@ -63,12 +63,14 @@ resource "aws_s3_bucket_policy" "data_cloudfront" {
 }
 
 # CORS：直传/读图；ExposeHeaders 必须含 ETag（否则前端直传后登记必失败）
+# POST 必须保留：图片/文件库走 presign_post 的浏览器直传（multipart/form-data），
+# 缺 POST 时 S3 不返回 ACAO，浏览器报 CORS 错误；PUT 保留给 presign_put 兼容调用。
 resource "aws_s3_bucket_cors_configuration" "data" {
   bucket = module.storage.data_bucket_id
 
   cors_rule {
     allowed_headers = ["*"]
-    allowed_methods = ["GET", "PUT", "HEAD"]
+    allowed_methods = ["GET", "PUT", "HEAD", "POST"]
     allowed_origins = ["https://${module.cdn.domain_name}"]
     expose_headers  = ["ETag"]
     max_age_seconds = 3000
