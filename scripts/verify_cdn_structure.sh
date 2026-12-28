@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# 结构校验：CloudFront 安全响应头策略。
+# 结构校验：CloudFront 安全响应头策略与 S3 桶 CORS。
 #   - 存在 aws_cloudfront_response_headers_policy 且五类安全头齐全
 #   - 默认 behavior 与公开图 ordered behavior 都挂同一策略
 #   - .checkov.yaml 不再跳过 CKV2_AWS_32（由 checkov 兜底）
+#   - S3 桶 CORS 放行浏览器直传所需方法（含 presigned POST 的 POST）并暴露 ETag
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,6 +64,30 @@ if grep -qE '^[[:space:]]*-[[:space:]]*CKV2_AWS_32[[:space:]]*$' "$ROOT/.checkov
   err ".checkov.yaml 仍跳过 CKV2_AWS_32"
 else
   ok ".checkov.yaml 未跳过 CKV2_AWS_32"
+fi
+
+# —— S3 桶 CORS（根 policy.tf）：缺 POST 时 presigned POST 直传报 CORS ——
+POLICY_TF="$ROOT/policy.tf"
+if [[ ! -f "$POLICY_TF" ]]; then
+  err "缺少 $POLICY_TF"
+else
+  CORS=$(awk '/resource "aws_s3_bucket_cors_configuration"/,/^}/' "$POLICY_TF")
+  if [[ -z "$CORS" ]]; then
+    err "policy.tf 缺 aws_s3_bucket_cors_configuration"
+  else
+    for m in GET PUT HEAD POST; do
+      if grep -qE "allowed_methods[[:space:]]*=.*\"${m}\"" <<< "$CORS"; then
+        ok "S3 CORS allowed_methods 含 ${m}"
+      else
+        err "S3 CORS allowed_methods 缺 ${m}（缺 POST 会导致 presigned POST 直传报 CORS）"
+      fi
+    done
+    if grep -qE 'expose_headers[[:space:]]*=.*"ETag"' <<< "$CORS"; then
+      ok "S3 CORS expose_headers 含 ETag"
+    else
+      err "S3 CORS expose_headers 缺 ETag"
+    fi
+  fi
 fi
 
 if [[ "$FAIL" -ne 0 ]]; then
